@@ -37,6 +37,19 @@ SK = `R/dsh-agent-preset/skills/cordis-plugin-development` (официальны
 ## Skill
 - `ctx.skills.register({ name, description, content, ... })` (inject `'skills'`, R/dsh-skill/lib/types/index.d.ts) — поля проверить; запасной путь — `SKILL.md` в `<projectRoot>/.dsh/skills/<name>/SKILL.md` (frontmatter `name`, `description`).
 
+## Skill из бандла — проверенный образец `@tt-a1i/archify-dsh` 1.2.0
+Исходники: github.com/tt-a1i/archify, папка `integrations/deepseek-harness`. Его `cordis.patch.yml`:
+```yaml
+- insert:
+    - id: archify-skill-filesystem
+      name: '@deepseek-ai/dsh-skill-filesystem'
+      config:
+        providerName: archify-plugin
+        includeDefaultRoots: true
+        bundledSkillDir: !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@tt-a1i/archify-dsh/package.json')), 'skills')
+```
+`includeDefaultRoots: true` обязателен (с `false` пропадают личные и проектные Skill); цена — повторные предупреждения о тенях Skill в логе, когда штатная строка `skill-filesystem` тоже жива. Выражение `!!js` исполняется в процессе хоста — только `node:path`/`node:module`. В `keywords` пакета — `dsh-plugin`.
+
 ## Корень проекта
 - inject `'workingDirectory'`: `ctx.workingDirectory.get(exec.agent.session)` — cwd сессии; корень — ближайший предок с `.git`, иначе cwd (так же делает dsh-skill-filesystem).
 

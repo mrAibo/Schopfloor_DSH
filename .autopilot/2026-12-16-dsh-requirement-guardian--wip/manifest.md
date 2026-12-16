@@ -58,3 +58,4 @@
 | G07 | При `guardian_init` с `replace` прежний манифест сохраняется в `.dsh/guardian-archive/<дата>.json` (ответ «Ок, всё», вопрос 3) | in-ticket | доп. раунд брифинга | spec §6.1 → T01 |
 | G08 | `icon.svg` и подписи вкладки на en / zh / ru (ответ «Ок, всё», вопрос 4) | in-ticket | доп. раунд брифинга | spec §12.1 → T02 |
 | G09 | GitHub Actions: сборка и тесты на каждый push, значок в README (ответ «Ок, всё», вопрос 5) | in-ticket | доп. раунд брифинга | spec §24 → T03 |
+| G10 | `dsh-plugin` в `keywords` в `package.json`, чтобы пакет находился в поиске npm (ответ «Да, внести») | in-ticket | находки из archify-dsh | spec §2 → T01 |

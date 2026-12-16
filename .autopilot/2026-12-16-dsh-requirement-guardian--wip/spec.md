@@ -8,7 +8,7 @@
 
 Один npm-пакет `dsh-requirement-guardian` (ESM, TypeScript → JavaScript через `tsc` в `lib/`):
 
-- **Хост** (`lib/index.js`, из `src/index.ts`) — Cordis-плагин `apply(ctx)`: сервис `ctx.requirementGuardian` (класс `RequirementGuardian`), семь инструментов `guardian_*` в `ctx.tools`, HTTP-маршрут `/guardian/api` для виджета, регистрация Skill.
+- **Хост** (`lib/index.js`, из `src/index.ts`) — Cordis-плагин `apply(ctx)`: сервис `ctx.requirementGuardian` (класс `RequirementGuardian`), семь инструментов `guardian_*` в `ctx.tools`, HTTP-маршрут `/guardian/api` для виджета. Skill подключается не кодом, а второй строкой `cordis.patch.yml` (`dsh-skill-filesystem`).
 - **Клиент** (`client.js`, ручной JS с JSDoc, без сборки) — вкладка «Guardian» правой панели: требования с цветными индикаторами, активные задачи, прогресс-бар; опрашивает хост и перерисовывается при смене версии состояния.
 - **Состояние** — `.dsh/guardian-state.json` в корне проекта сессии (ближайший предок с `.git`, иначе рабочий каталог сессии).
 - Субагенты — только через `ctx.subagents.startActivation` с встроенным провайдером `spawn` (in-process); своего исполнителя нет.
@@ -18,7 +18,7 @@
 | # | Метка | История | Приёмка |
 |---|---|---|---|
 | 1 | R01, R19 | Как пользователь DSH, я ставлю один пакет и получаю работающий MVP: манифест, изолированные задачи, слепая приёмка, виджет — без волн и сложных гейтов. | Пакет ставится `dsh plugin add`, все семь инструментов видны модели, вкладка открывается. |
-| 2 | R02, R03, R29, G03 | Пакет объявляет совместимость и метаданные. | `package.json`: `name`, `version` 0.1.0, `description`, `repository` → `https://github.com/mrAibo/Schopfloor_DSH`, `license` MIT, `author` Aleksej Voronin, `type: module`, `main`/`exports` → собранный JS, `files` (`lib`, `client.js`, `cordis.patch.yml`, `skills`, `README.md`, `CHANGELOG.md`, `LICENSE`), `engines.dsh` `>=0.2.1-rc.5`, `engines.node` `^22.19 \|\| >=24`, `dsh.bundle.patch`, `dsh.client`. |
+| 2 | R02, R03, R29, G03, G10 | Пакет объявляет совместимость и метаданные. | `package.json`: `name`, `version` 0.1.0, `description`, `repository` → `https://github.com/mrAibo/Schopfloor_DSH`, `license` MIT, `author` Aleksej Voronin, `type: module`, `main`/`exports` → собранный JS, `files` (`lib`, `client.js`, `icon.svg`, `cordis.patch.yml`, `skills`, `README.md`, `CHANGELOG.md`, `LICENSE`), `engines.dsh` `>=0.2.1-rc.5`, `engines.node` `^22.19 \|\| >=24`, `dsh.bundle.patch`, `dsh.client`, `keywords` с `dsh-plugin`. |
 | 3 | R04, R06, R22, R05 | Код на TypeScript, собирается в JS; пользователю компилятор не нужен. | `npm run build` (tsc) даёт `lib/index.js`; пакет содержит собранные файлы; есть `src/index.ts`, `cordis.patch.yml` в корне, экспорт `apply(ctx)`. |
 | 4 | R31 | `cordis.patch.yml` лежит по пути из `dsh.bundle.patch`. | Файл в корне, `dsh.bundle.patch: "./cordis.patch.yml"`, строка `insert` с `name: 'dsh-requirement-guardian'`. |
 | 5 | R07, R42 | Сервис `ctx.requirementGuardian` хранит манифест и статусы в `.dsh/guardian-state.json`; состояние переживает перезапуск. | После `guardian_init` файл есть; после перезапуска DSH `guardian_status` показывает то же. |
@@ -35,7 +35,7 @@
 | 12.1 | G08 | У пакета есть иконка, у вкладки — подписи на en / zh / ru. | `icon.svg` в пакете (`exports["./icon"]`, `files`); заголовок вкладки, guide-запись и подписи статусов берутся по языку DSH (en, zh, ru; по умолчанию en). |
 | 13 | R20 | Архитектура пригодна для волн и гейтов позже. | Оркестрация в отдельном модуле с одной точкой запуска задач (`TaskRunner`); проверки перехода — в отдельном списке функций-гейтов; новые поля состояния не ломают старый файл (есть `version`). |
 | 14 | R21 | Референсы использованы: `dsh-orchestrate` (паттерны оркестрации, npm 0.3.0), `dsh-sidebar-suite` (UI, github.com/YONAN1269/dsh-sidebar-suite), подход к Skill — `881047/dsh-Schopfloor` (на GitHub не найден на 2026-12-16; вместо него — методология Shopfloor github.com/mrAibo/Shopfloor), плюс официальный навык cordis-plugin-development и `dsh-better-sidebar`. Код референсов только читается (GitHub/npm-страницы), не исполняется и не копируется. | README, раздел «References»: что взято из каждого; про `881047/dsh-Schopfloor` честно сказано, что репозиторий не найден. |
-| 15 | G01 | Skill учит модель работать через `guardian_*`. | `skills/requirement-guardian/SKILL.md` в пакете; регистрируется через `ctx.skills` если сервис есть, иначе README объясняет копирование в `.dsh/skills/`. |
+| 15 | G01 | Skill учит модель работать через `guardian_*`. | `skills/requirement-guardian/SKILL.md` в пакете; подключается строкой `@deepseek-ai/dsh-skill-filesystem` в `cordis.patch.yml` (`providerName` своего плагина, `includeDefaultRoots: true`, `bundledSkillDir` → папка `skills` установленного пакета, как в `@tt-a1i/archify-dsh`); после установки Skill виден агенту. |
 | 16 | R26 | Минимальный юнит-тест парсера. | `npm test` (node:test по собранному JS) зелёный. |
 | 17 | R27, R39, G03 | README на английском: «What it does», «Installation» (npm и вручную), «Usage» (все инструменты с примерами), «MVP limitations», «Publishing» (+ русский дубль), «Catalog listing». | Все разделы на месте; команды верны. |
 | 18 | R28 | `CHANGELOG.md` с версией 0.1.0. | Есть запись `## 0.1.0`. |
@@ -53,6 +53,7 @@
 - **Опрос HTTP-маршрута, а не проекции сессии.** Состояние — проектное, а не сессионное; самый простой официальный путь — маршрут `webServer` + `fetch`, перерисовка по смене `revision`.
 - **Клиент — ручной JS без сборщика.** Клиент DSH — классический скрипт под `__ModuleLoader__`; один файл на `React.createElement` не требует tsdown и отдельной цепочки сборки (бриф разрешает JS с JSDoc).
 - **Нет рантайм-зависимостей от `@deepseek-ai/*`.** Опубликованные в npm версии этих пакетов устарели; нужные формы описаны локальными типами, а сервисы приходят через `ctx`.
+- **Skill — через штатный `dsh-skill-filesystem`, а не `ctx.skills`.** Способ проверен опубликованным бандлом `@tt-a1i/archify-dsh` на DSH 0.2.x; `ctx.skills` для сторонних бандлов не проверен. Цена: при живой штатной строке `skill-filesystem` DSH пишет повторные предупреждения о тенях Skill — терпимо, упоминается в README.
 - **Тесты на `node:test`.** Без лишних зависимостей; запускаются по собранному JS.
 
 ## Границы и швы
@@ -63,7 +64,6 @@
 
 - Параллельные волны, авто-гейты G1–G4, точечное ревью — заложены швами (`TaskRunner`, гейты), не реализованы.
 - Публикация в npm и PR в `awesome-dsh-plugin` — делает пользователь; мы готовим всё и пишем инструкции.
-- Автоматическая установка Skill в проект пользователя без его участия, если сервис `ctx.skills` недоступен.
 - Тяжёлый HTML-дашборд.
 
 ## Открытые места

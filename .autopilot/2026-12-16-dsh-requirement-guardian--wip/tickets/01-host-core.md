@@ -1,6 +1,6 @@
 # 01 — Ядро плагина: состояние, парсер, семь инструментов, субагенты
 
-**Требования:** R01, R02, R03, R04, R05, R06, R07, R08, R09, R10, R11, R12, R13, R14, R15, R19, R20, R22, R23, R24, R25, R26, R29, R31, R40, R41, R42, R45, G02, G05, G06, G07
+**Требования:** R01, R02, R03, R04, R05, R06, R07, R08, R09, R10, R11, R12, R13, R14, R15, R19, R20, R22, R23, R24, R25, R26, R29, R31, R40, R41, R42, R45, G02, G05, G06, G07, G10
 **Зависит от:** —
 **Зона:** `src/` · `package.json` · `package-lock.json` · `tsconfig.json` · `cordis.patch.yml` · `.npmignore`
 **Волна:** 1
@@ -37,6 +37,7 @@ HTTP-маршрут `/guardian/api/state` отдаёт состояние для
 > «если пишешь на TypeScript, настрой сборку в JavaScript (например, `tsc` или `esbuild`) и включи собранные файлы в `files` в `package.json`. Пользователи без компилятора должны иметь возможность установить пакет.»
 > «В `package.json` обязательно заполни поля: `name`, `version`, `description`, `repository` (ссылка на GitHub-репозиторий), `license`, `author`, `main`/`exports` (указывают на собранный JS), `files` (включает собранные файлы, `cordis.patch.yml`, `README.md`), `engines.dsh`, `dsh.bundle.patch`.»
 > «минимальный unit-тест для парсера требований»
+> Дополнение: «Добавить `dsh-plugin` в `keywords` в `package.json`, чтобы пакет находился в поиске npm.» — «Да, внести»
 > Дополнение: «Добавить седьмой инструмент `guardian_add_requirement`: дописывает пункт с новым номером, ничего не сбрасывая.» — «Ок, всё»
 > Дополнение: «Требования отмечает выполненными модель через `guardian_update_requirement`; завершённая задача и отчёт слепой приёмки статусы требований сами не меняют.» — «Ок, всё»
 > Дополнение: «При `guardian_init` с `replace` прежний манифест сохраняется в `.dsh/guardian-archive/<дата>.json`.» — «Ок, всё»
@@ -49,8 +50,8 @@ HTTP-маршрут `/guardian/api/state` отдаёт состояние для
 ## Критерии приёмки
 
 - [ ] `npm install` и `npm run check` (сборка + тесты) проходят; `lib/index.js` экспортирует `apply` и `inject`; в `lib/` нет рантайм-импортов `@deepseek-ai/*`.
-- [ ] `package.json`: `name` `dsh-requirement-guardian`, `version` `0.1.0`, `description`, `repository` → `https://github.com/mrAibo/Schopfloor_DSH`, `license` `MIT`, `author` `Aleksej Voronin`, `type` `module`, `main`/`exports` → `lib/index.js` (и `./client` → `client.js`), `files` (собранный `lib` без тестов, `client.js`, `cordis.patch.yml`, `skills`, `README.md`, `CHANGELOG.md`, `LICENSE`), `engines.dsh` `>=0.2.1-rc.5`, `engines.node` `^22.19 || >=24`, `dsh.bundle.patch` `./cordis.patch.yml`, `dsh.client` (platform web, inject слоты и правая панель), скрипты `build`, `test`, `check`, `prepublishOnly` (сборка).
-- [ ] `cordis.patch.yml` в корне: одна строка `insert` с `name: 'dsh-requirement-guardian'`.
+- [ ] `package.json`: `name` `dsh-requirement-guardian`, `version` `0.1.0`, `description`, `repository` → `https://github.com/mrAibo/Schopfloor_DSH`, `license` `MIT`, `author` `Aleksej Voronin`, `type` `module`, `main`/`exports` → `lib/index.js` (и `./client` → `client.js`), `files` (собранный `lib` без тестов, `client.js`, `icon.svg`, `cordis.patch.yml`, `skills`, `README.md`, `CHANGELOG.md`, `LICENSE`), `engines.dsh` `>=0.2.1-rc.5`, `engines.node` `^22.19 || >=24`, `dsh.bundle.patch` `./cordis.patch.yml`, `dsh.client` (platform web, inject слоты и правая панель), скрипты `build`, `test`, `check`, `prepublishOnly` (сборка), `keywords` с `dsh-plugin`.
+- [ ] `cordis.patch.yml` в корне: строка `insert` с `name: 'dsh-requirement-guardian'` (строку Skill добавит тикет 02).
 - [ ] Юнит-тесты парсера: `1.` / `1)` / `- ` / `* ` списки, многострочный пункт, произвольный абзац (по предложению/строке), пустой текст → `[]`; `formatId`.
 - [ ] Тесты `StateStore`: нет файла → `undefined`; сохранение атомарно и растит `revision`; битый JSON → ошибка с путём, файл не перезаписан.
 - [ ] Тесты сервиса с фальшивым `TaskRunner`: init (+ отказ без `replace`, пустой текст), addTask с неизвестным ID → отказ без задачи, addTask → требования `in-progress`, завершение раннера → задача `done`/`failed`, resume помечает `running` как `interrupted`.

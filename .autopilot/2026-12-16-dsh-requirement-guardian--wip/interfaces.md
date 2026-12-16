@@ -98,7 +98,7 @@ export function createSpawnRunner(subagents: SubagentsLike): TaskRunner         
 `GET /guardian/api/state?session=<id>` → `{ ok:true, value: { root, state | null } }` (корень по сессии, иначе `lastRoot()`).
 
 ### `src/index.ts` — плагин
-`export const name`, `export const inject = { required: ['tools','subagents','workingDirectory','webServer'], optional: ['userQuestions','skills'] }` (точную форму inject проверить по Cordis), `export function apply(ctx)`: создаёт сервис, `ctx.provide`/`ctx.set('requirementGuardian', …)`, регистрирует инструменты, маршрут, Skill.
+`export const name`, `export const inject = { required: ['tools','subagents','workingDirectory','webServer'], optional: ['userQuestions'] }` (точную форму inject проверить по Cordis), `export function apply(ctx)`: создаёт сервис, `ctx.provide`/`ctx.set('requirementGuardian', …)`, регистрирует инструменты и маршрут. Skill подключает не код, а вторая строка `cordis.patch.yml` (`@deepseek-ai/dsh-skill-filesystem`, `bundledSkillDir: !!js` → `<пакет>/skills`, образец — `@tt-a1i/archify-dsh`, см. `notes.md`).
 
 ### `client.js` — вкладка
 `__ModuleLoader__.load({ id: 'dsh-requirement-guardian', factory })`; регистрирует таб `id: 'dsh-requirement-guardian:panel'`, `kind: 'guardian'` и тело в слоте `sidebar.right.pane.tab`; опрос `/guardian/api/state` раз в 2 с, перерисовка при смене `revision`. Подписи — словарь en/zh/ru в `client.js` (или `locale/*.json`, по образцу DSH), язык — из локали DSH. Иконка пакета — `icon.svg` в корне.
