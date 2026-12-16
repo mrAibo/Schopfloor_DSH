@@ -1,6 +1,15 @@
 /** Минимальные локальные типы сервисов DSH (пакеты @deepseek-ai/* в рантайм не импортируются). */
 export interface SessionLike { id: string }
 export interface AgentLike { session: SessionLike }
+export interface AgentsLike {
+  /** Живой агент по id сессии; undefined, если сессия не загружена в память. */
+  get(id: string): AgentLike | undefined
+}
+export interface WorkspaceFileScopeLike { sessionId: string; workspaceRoot: string }
+export interface WorkspaceFilesLike {
+  /** Корень рабочей области: у живой сессии — sandbox root, у сохранённой — кэш/каталог из заголовка. */
+  scopeOf(sessionId: string, signal?: AbortSignal): Promise<WorkspaceFileScopeLike | undefined>
+}
 export interface ToolExec { callId?: string; agent?: AgentLike; signal: AbortSignal }
 export interface ContentBlock { type: string; text?: string }
 export interface SubagentResultLike { output: readonly ContentBlock[]; stopReason: string; diagnostic?: string }

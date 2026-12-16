@@ -1,7 +1,7 @@
 <!-- autopilot:progress -->
 # dsh-requirement-guardian — что осталось
 
-Последняя сборка: `.autopilot/2026-12-16-dsh-requirement-guardian/` — плагин собран, 26 тестов зелёные, слепая приёмка сошлась (25 из 25), вживую в DeepSeek Harness не запускался.
+Последняя сборка: `.autopilot/2026-12-16-dsh-requirement-guardian/` — плагин собран, тесты зелёные (текущее число — в выводе `npm run check`), слепая приёмка сошлась (25 из 25), вживую в DeepSeek Harness не запускался.
 
 ## Договорились — не пересматривать
 
@@ -12,7 +12,7 @@
 
 ## Не доделано
 
-- Push и topic `dsh-plugin` не сделаны — ждут отдельного вопроса.
+- Push ветки `fix/repo-review-improvements` и PR #1 сделаны; topic `dsh-plugin` не добавлен — ждёт отдельного вопроса.
 - `npm publish` и PR в `awesome-dsh-plugin` — за пользователем; поля `awesome-dsh-plugin-entry.yml` не сверены со схемой каталога.
 - Живая проверка в DSH: вкладка Guardian, `guardian_add_task`, `guardian_blind_accept`, диалог отмены, загрузка Skill, состояние после перезапуска — нужен вход в DeepSeek.
 - GitHub Actions на сервере ещё не запускались.
@@ -27,3 +27,4 @@
 <!-- дата — что — почему; пишет обычная сессия, следующая сборка разбирает -->
 
 - 2026-12-16 — вкладка привязана к сессии DSH, валидация отмены больше не пишет состояние, закрыта гонка `replace` с `runner.run`/`updateTask`, сохранение повторяет `rename` при EPERM/EACCES/EBUSY на Windows, `docs/` включён в пакет, CI проверяет синтаксис `client.js` и состав пакета; добавлены тесты — по итогам ревью репозитория.
+- 2026-12-16 — вкладка после рестарта DSH определяет корень по id сессии через `agents.get`/`workingDirectory.get` и `workspaceFiles.scopeOf`; запасной путь — карта из `guardian_*` — по замечанию к предыдущей правке.

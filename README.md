@@ -50,7 +50,7 @@ Describe your requirements to the agent. The Skill makes it call the tools below
 | `guardian_blind_accept` | none | A fresh subagent compares the project against the original text and returns a report. Changes no statuses. |
 | `guardian_resume` | none | Reloads the manifest from disk after a crash; tasks that were running are marked `interrupted`. |
 
-Tab: open the right sidebar and pick "Guardian". It refreshes every 2 seconds. The tab is bound to the current DSH session: it asks for the project mapped to that session, and the session→project mapping is learned when a `guardian_*` tool runs in it. The mapping is kept in memory, so after a DSH restart, or in a session that has not called any `guardian_*` tool yet, call a tool once; until then the tab shows "No manifest yet" and never another project's manifest.
+Tab: open the right sidebar and pick "Guardian". It refreshes every 2 seconds. The tab is bound to the current DSH session (`sessionId` from the slot) and asks for that session's project. The server resolves the project's working directory through DSH: `agents.get(sessionId)` + `workingDirectory.get(agent.session)` for a live agent, and `workspaceFiles.scopeOf(sessionId)` for a stored session. So after a DSH restart the tab finds the project without any `guardian_*` call. If DSH cannot resolve the session, the plugin falls back to the session→project mapping learned when a `guardian_*` tool ran in that session; an explicit session never falls back to another project's manifest.
 
 Skill: `requirement-guardian` is loaded through `@deepseek-ai/dsh-skill-filesystem` (see `cordis.patch.yml`) and appears in the agent's skill list. While the stock `skill-filesystem` line is still active, DSH may log repeated warnings about shadowed Skills; they are harmless.
 
@@ -60,7 +60,7 @@ Skill: `requirement-guardian` is loaded through `@deepseek-ai/dsh-skill-filesyst
 - No automatic gates; the only check is that a task references existing requirements (`src/gates.ts` is the seam for more).
 - One manifest per project root (the nearest ancestor with `.git`, else the working directory).
 - The tab is read-only: statuses change through the agent, not the UI.
-- The tab is bound to the current DSH session; after a DSH restart the session must call a `guardian_*` tool once before the tab shows that project's manifest (it shows "No manifest yet" until then).
+- The tab needs DSH to resolve the session's directory (or a prior `guardian_*` call in that session); otherwise it shows "No manifest yet" for that session.
 - Not tested against a live model session in this release (see `docs/install-check.md`).
 
 ## Publishing
