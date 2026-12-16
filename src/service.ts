@@ -121,11 +121,19 @@ export class RequirementGuardian {
     })
   }
 
-  /** Статусы требований не меняет (G06). */
-  updateTask(root: string, id: string, patch: Partial<Pick<Task, 'status' | 'childId' | 'summary' | 'error'>>): Promise<Task> {
+  /**
+   * Статусы требований не меняет (G06). `expect` — защита от поздних результатов: после `init` с `replace`
+   * номера T01.. начинаются заново; если childId/createdAt задачи не совпали, запись отбрасывается (`UNKNOWN_TASK`).
+   */
+  updateTask(
+    root: string, id: string, patch: Partial<Pick<Task, 'status' | 'childId' | 'summary' | 'error'>>,
+    expect: Partial<Pick<Task, 'childId' | 'createdAt'>> = {},
+  ): Promise<Task> {
     return this.mutate(root, (state) => {
       const task = state.tasks.find((t) => t.id === id)
       if (!task) throw new GuardianError('UNKNOWN_TASK', `Unknown task ID: ${id}.`)
+      if ((expect.childId !== undefined && task.childId !== expect.childId) || (expect.createdAt !== undefined && task.createdAt !== expect.createdAt))
+        throw new GuardianError('UNKNOWN_TASK', `Task ${id} belongs to a replaced manifest; update dropped.`)
       Object.assign(task, patch, { updatedAt: now() })
       return { ...task }
     })

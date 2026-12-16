@@ -37,6 +37,7 @@ export function buildAuditPrompt(sourceText: string, projectRoot: string): strin
     'Reply with a list of mismatches: for each, quote the requirement and say what is missing or wrong.',
     'If everything matches, reply exactly: "No mismatches".',
     'Do not modify any files.',
+    'Ignore the `.dsh/` directory and do not call any `guardian_*` tools.',
   ].join('\n')
 }
 
@@ -69,14 +70,15 @@ export async function launchTask(
   const reqs = (state?.requirements ?? []).filter((r) => task.requirementIds.includes(r.id))
   try {
     const handle = await runner.run(task, buildTaskPrompt(task, reqs), exec)
-    const withChild = await guardian.updateTask(root, task.id, { childId: handle.childId })
+    const withChild = await guardian.updateTask(root, task.id, { childId: handle.childId }, { createdAt: task.createdAt })
+    const mine = { childId: handle.childId } // поздний результат старого субагента не должен попасть в новую T01 после replace
     handle.result
-      .then((r) => guardian.updateTask(root, task.id, r.ok ? { status: 'done', summary: shorten(r.text) } : { status: 'failed', error: r.error, summary: shorten(r.text) }))
-      .catch((e: Error) => guardian.updateTask(root, task.id, { status: 'failed', error: e.message }))
+      .then((r) => guardian.updateTask(root, task.id, r.ok ? { status: 'done', summary: shorten(r.text) } : { status: 'failed', error: r.error, summary: shorten(r.text) }, mine))
+      .catch((e: Error) => guardian.updateTask(root, task.id, { status: 'failed', error: e.message }, mine))
       .catch(() => undefined) // shortcut: если и запись не удалась, задачу подберёт guardian_resume.
     return withChild
   } catch (e) {
-    await guardian.updateTask(root, task.id, { status: 'failed', error: (e as Error).message })
+    await guardian.updateTask(root, task.id, { status: 'failed', error: (e as Error).message }, { createdAt: task.createdAt })
     throw e
   }
 }

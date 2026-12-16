@@ -52,7 +52,7 @@ Describe your requirements to the agent. The Skill makes it call the tools below
 
 Tab: open the right sidebar and pick "Guardian". It refreshes every 2 seconds.
 
-Skill: `requirement-guardian` is loaded through `@deepseek-ai/dsh-skill-filesystem` (see `cordis.patch.yml`) and appears in the agent's skill list.
+Skill: `requirement-guardian` is loaded through `@deepseek-ai/dsh-skill-filesystem` (see `cordis.patch.yml`) and appears in the agent's skill list. While the stock `skill-filesystem` line is still active, DSH may log repeated warnings about shadowed Skills; they are harmless.
 
 ## MVP limitations
 

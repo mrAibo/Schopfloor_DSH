@@ -120,3 +120,26 @@ test('init with replace raises revision strictly above the old one', async () =>
   const after = await g.init(root, '- b', { replace: true })
   assert.ok(after.revision > before)
 })
+
+test('late result of a subagent from a replaced manifest is dropped, not applied to the new T01', async () => {
+  const g = new RequirementGuardian(), root = await tmp()
+  const finishers: Record<string, (r: RunResult) => void> = {}
+  let n = 0
+  const runner: TaskRunner = {
+    async run() { const childId = `child-${++n}`; return { childId, result: new Promise<RunResult>((r) => (finishers[childId] = r)) } },
+    async audit() { throw new Error('unused') },
+  }
+  await g.init(root, '1. A')
+  await launchTask(g, runner, root, { title: 'old', description: 'd', requirementIds: ['R01'] }, exec)
+  await g.init(root, '1. B', { replace: true })
+  const fresh = await launchTask(g, runner, root, { title: 'new', description: 'd', requirementIds: ['R01'] }, exec)
+  assert.deepEqual([fresh.id, fresh.childId], ['T01', 'child-2'])
+  finishers['child-1']!({ ok: true, text: 'stale result' })
+  await settle()
+  let t = (await g.status(root))!.tasks[0]!
+  assert.deepEqual([t.title, t.status, t.summary], ['new', 'running', undefined])
+  finishers['child-2']!({ ok: true, text: 'fresh result' })
+  await settle()
+  t = (await g.status(root))!.tasks[0]!
+  assert.deepEqual([t.status, t.summary], ['done', 'fresh result'])
+})

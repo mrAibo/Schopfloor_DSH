@@ -25,6 +25,7 @@ test('buildAuditPrompt has source text and root, no IDs/statuses/tasks', () => {
   const p = buildAuditPrompt('1. Make a button\n2. Make it red', '/work/proj')
   assert.ok(p.includes('1. Make a button\n2. Make it red') && p.includes('/work/proj'))
   assert.doesNotMatch(p, /\b[RT]\d{2}\b|in-progress|cancelled|\bopen\b|\bdone\b|status|task/i)
+  assert.ok(p.includes('.dsh/') && p.includes('guardian_*')) // state-файл лежит в корне проекта
 })
 
 test('cancelled: asks with approval intent, changes status only on "Yes"', async () => {
@@ -87,4 +88,20 @@ test('tool call remembers the root under session.id (object session)', async () 
   const g = new RequirementGuardian()
   g.rememberSession(session.id, root)
   assert.equal(g.rootForSession('sess-42'), root)
+})
+
+test('guardian_update_requirement rejects a non-string note and keeps the requirement untouched', async () => {
+  const tools: ToolDefinition[] = []
+  const root = await mkdtemp(join(tmpdir(), 'guardian-note-'))
+  const ctx = {
+    tools: { register: (d: ToolDefinition) => (tools.push(d), () => {}) }, subagents: {},
+    workingDirectory: { get: () => root }, webServer: { register: () => () => {} },
+    effect: (fn: () => unknown) => fn(), provide: () => {}, get: () => undefined,
+  } as unknown as PluginCtx
+  apply(ctx)
+  const call = (name: string, args: unknown) => tools.find((t) => t.name === name)!.execute(args as never, exec)
+  await call('guardian_init', { text: '1. A' })
+  await assert.rejects(call('guardian_update_requirement', { id: 'R01', status: 'done', note: { a: 1 } }), /"note" must be a string/)
+  assert.doesNotMatch(String(await call('guardian_status', {})), /object Object|\[done\]/)
+  assert.match(String(await call('guardian_update_requirement', { id: 'R01', status: 'done', note: 'ok' })), /R01 is now done/)
 })
