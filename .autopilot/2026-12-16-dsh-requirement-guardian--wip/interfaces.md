@@ -53,6 +53,7 @@ export class StateStore {
   readonly path: string
   load(): Promise<GuardianState | undefined>                  // нет файла → undefined; битый JSON → throw Error с путём
   save(state: GuardianState): Promise<void>                    // атомарно; revision += 1, updatedAt
+  archive(state: GuardianState): Promise<string>               // копия в .dsh/guardian-archive/, возвращает путь
 }
 ```
 
@@ -60,7 +61,8 @@ export class StateStore {
 ```ts
 export class RequirementGuardian {
   // per project root: кэш состояния + StateStore
-  init(root: string, text: string, opts?: { replace?: boolean }): Promise<GuardianState>
+  init(root: string, text: string, opts?: { replace?: boolean }): Promise<GuardianState>   // replace → прежнее состояние в .dsh/guardian-archive/<YYYY-MM-DDTHH-mm-ss>.json
+  addRequirements(root: string, text: string): Promise<Requirement[]>   // продолжает нумерацию, дописывает sourceText строкой «Added <дата>: …»
   status(root: string): Promise<GuardianState | undefined>
   resume(root: string): Promise<{ state: GuardianState; interrupted: Task[] } | undefined>
   setRequirementStatus(root: string, id: string, status: RequirementStatus, note?: string): Promise<Requirement>
@@ -89,8 +91,8 @@ export function buildAuditPrompt(sourceText: string, projectRoot: string): strin
 export function createSpawnRunner(subagents: SubagentsLike): TaskRunner             // provider 'spawn'
 ```
 
-### `src/tools.ts` — шесть инструментов
-`registerTools(ctx, guardian, runner)`: `guardian_init {text, replace?}`, `guardian_status {}`, `guardian_add_task {title, description, requirementIds[]}`, `guardian_update_requirement {id, status, note?}`, `guardian_blind_accept {}`, `guardian_resume {}`. Корень проекта — `findProjectRoot(ctx.workingDirectory.get(exec.agent.session))`; `rememberSession` при каждом вызове.
+### `src/tools.ts` — семь инструментов
+`registerTools(ctx, guardian, runner)`: `guardian_init {text, replace?}`, `guardian_add_requirement {text}`, `guardian_status {}`, `guardian_add_task {title, description, requirementIds[]}`, `guardian_update_requirement {id, status, note?}`, `guardian_blind_accept {}`, `guardian_resume {}`. Статусы требований меняет только `guardian_update_requirement` (и `addRequirements` создаёт `open`); завершение задачи и приёмка их не трогают. Корень проекта — `findProjectRoot(ctx.workingDirectory.get(exec.agent.session))`; `rememberSession` при каждом вызове.
 
 ### `src/http.ts` — API виджета
 `GET /guardian/api/state?session=<id>` → `{ ok:true, value: { root, state | null } }` (корень по сессии, иначе `lastRoot()`).
@@ -99,7 +101,7 @@ export function createSpawnRunner(subagents: SubagentsLike): TaskRunner         
 `export const name`, `export const inject = { required: ['tools','subagents','workingDirectory','webServer'], optional: ['userQuestions','skills'] }` (точную форму inject проверить по Cordis), `export function apply(ctx)`: создаёт сервис, `ctx.provide`/`ctx.set('requirementGuardian', …)`, регистрирует инструменты, маршрут, Skill.
 
 ### `client.js` — вкладка
-`__ModuleLoader__.load({ id: 'dsh-requirement-guardian', factory })`; регистрирует таб `id: 'dsh-requirement-guardian:panel'`, `kind: 'guardian'` и тело в слоте `sidebar.right.pane.tab`; опрос `/guardian/api/state` раз в 2 с, перерисовка при смене `revision`.
+`__ModuleLoader__.load({ id: 'dsh-requirement-guardian', factory })`; регистрирует таб `id: 'dsh-requirement-guardian:panel'`, `kind: 'guardian'` и тело в слоте `sidebar.right.pane.tab`; опрос `/guardian/api/state` раз в 2 с, перерисовка при смене `revision`. Подписи — словарь en/zh/ru в `client.js` (или `locale/*.json`, по образцу DSH), язык — из локали DSH. Иконка пакета — `icon.svg` в корне.
 
 ### Тестовые швы
 - `parseRequirements`, `formatId` — чистые.

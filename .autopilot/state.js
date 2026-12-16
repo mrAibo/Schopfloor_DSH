@@ -12,15 +12,54 @@ window.STATE =
   "strictRouting": true,
   "gateSigned": true,
   "sequentialHost": false,
-  "spendLedger": [],
+  "spendLedger": [
+    {
+      "t": "2026-12-16T22:29:13+01:00",
+      "run": "2026-12-16-dsh-requirement-guardian--wip",
+      "source": "claude",
+      "origin": null,
+      "role": "reviewer",
+      "ticket": null,
+      "agent": null,
+      "agent_type": "autopilot-reviewer-2026-12-16-dsh-requirement-guardian",
+      "model": "sonnet",
+      "effort": "high",
+      "turns": 2,
+      "input": 4,
+      "output": 2997,
+      "cache_read": 9716,
+      "cache_write": 33366,
+      "tokens": 3001,
+      "hit": 23
+    },
+    {
+      "t": "2026-12-16T22:29:16+01:00",
+      "run": "2026-12-16-dsh-requirement-guardian--wip",
+      "source": "claude",
+      "origin": null,
+      "role": "reviewer",
+      "ticket": null,
+      "agent": null,
+      "agent_type": "autopilot-reviewer-2026-12-16-dsh-requirement-guardian",
+      "model": "sonnet",
+      "effort": "high",
+      "turns": 3,
+      "input": 8,
+      "output": 3417,
+      "cache_read": 43082,
+      "cache_write": 36193,
+      "tokens": 3425,
+      "hit": 54
+    }
+  ],
   "isolateTickets": false,
   "briefFile": "2026-12-16-brief.md",
   "memoryFile": "AGENTS.md",
   "memoryOwner": "autopilot",
   "skillDir": "C:/Users/crown/.claude/skills/shopfloor",
-  "baseCommit": null,
+  "baseCommit": "01f04aa",
   "startedAt": "2026-12-16T22:12:19+01:00",
-  "updatedAt": "2026-12-16T22:22:23+01:00",
+  "updatedAt": "2026-12-16T22:29:22+01:00",
   "finishedAt": null,
   "stages": [
     {
@@ -73,14 +112,15 @@ window.STATE =
     },
     {
       "id": "plan",
-      "status": "active",
+      "status": "done",
       "segments": [
         {
           "startedAt": "2026-12-16T22:21:01+01:00",
-          "finishedAt": null
+          "finishedAt": "2026-12-16T22:24:43+01:00"
         }
       ],
-      "startedAt": "2026-12-16T22:21:01+01:00"
+      "startedAt": "2026-12-16T22:21:01+01:00",
+      "finishedAt": "2026-12-16T22:24:43+01:00"
     },
     {
       "id": "build",
@@ -96,9 +136,9 @@ window.STATE =
     }
   ],
   "requirements": {
-    "total": 49,
+    "total": 54,
     "done": 0,
-    "inTicket": 49,
+    "inTicket": 54,
     "inSpec": 0,
     "placeholder": 0,
     "deferred": 0,
@@ -107,7 +147,7 @@ window.STATE =
   "tickets": [
     {
       "id": "01",
-      "title": "Ядро плагина: состояние, парсер, шесть инструментов, субагенты",
+      "title": "Ядро плагина: состояние, парсер, семь инструментов, субагенты",
       "requirements": [
         "R01",
         "R02",
@@ -137,7 +177,10 @@ window.STATE =
         "R41",
         "R42",
         "R45",
-        "G02"
+        "G02",
+        "G05",
+        "G06",
+        "G07"
       ],
       "blockedBy": [],
       "wave": 1,
@@ -153,19 +196,20 @@ window.STATE =
       "model": "обычная",
       "repro": false,
       "testsEdit": null,
-      "fingerprint": "049902ca94b71ba0ee65c4a53c8a17201837e55acd7745785b7a7365298e2652",
+      "fingerprint": "e7a81a17e416983c68cac9bcb5b2cd969af7a1bbe5bb94ad66f0eec7c72be00d",
       "status": "pending",
       "retries": 0,
       "repairs": 0
     },
     {
       "id": "02",
-      "title": "Вкладка «Guardian» в правой панели и Skill",
+      "title": "Вкладка «Guardian» в правой панели, иконка, языки и Skill",
       "requirements": [
         "R16",
         "R17",
         "R18",
-        "G01"
+        "G01",
+        "G08"
       ],
       "blockedBy": [
         "01"
@@ -174,6 +218,9 @@ window.STATE =
       "zone": [
         "client.js",
         "skills/",
+        "icon.svg",
+        "locale/",
+        "package.json",
         "src/index.ts",
         "src/skill.ts",
         "src/http.ts"
@@ -182,14 +229,14 @@ window.STATE =
       "model": "обычная",
       "repro": false,
       "testsEdit": null,
-      "fingerprint": "7bd53007537242f476578973bc39e57ba530a8eac82542c0da07df4d4fc09985",
+      "fingerprint": "b45c65ad17ca11fea0a747b19a8bbed6143cfb384d476ae166f30915201d2011",
       "status": "pending",
       "retries": 0,
       "repairs": 0
     },
     {
       "id": "03",
-      "title": "Документация, запись для каталога, проверка установки",
+      "title": "Документация, запись для каталога, CI, проверка установки",
       "requirements": [
         "R21",
         "R27",
@@ -206,7 +253,8 @@ window.STATE =
         "R43",
         "R44",
         "G03",
-        "G04"
+        "G04",
+        "G09"
       ],
       "blockedBy": [
         "01",
@@ -218,13 +266,14 @@ window.STATE =
         "CHANGELOG.md",
         "LICENSE",
         "awesome-dsh-plugin-entry.yml",
-        "docs/"
+        "docs/",
+        ".github/"
       ],
       "review": "нет",
       "model": "обычная",
       "repro": false,
       "testsEdit": null,
-      "fingerprint": "b9adbba4dd8bd087f2c560d2c473af7fdcfd35fc2fe94f54ed1c33f6a6dc4de1",
+      "fingerprint": "6d9d8632cad26f3a3754d7da89cd09496f94315b5b7a725f4a396baa68600b5b",
       "status": "pending",
       "retries": 0,
       "repairs": 0
@@ -244,7 +293,7 @@ window.STATE =
     "fixed": 1,
     "deferred": 0,
     "items": [
-      "R21 — названные в брифе референсы вписаны в историю 14; 881047/dsh-Schopfloor не найден на GitHub"
+      "Повтор после доп. раунда: история 1 — «семь инструментов»"
     ]
   },
   "concerns": [],
@@ -262,15 +311,32 @@ window.STATE =
     "2026-12-16T22:20:56+01:00",
     "2026-12-16T22:21:01+01:00",
     "2026-12-16T22:22:15+01:00",
-    "2026-12-16T22:22:23+01:00"
+    "2026-12-16T22:22:23+01:00",
+    "2026-12-16T22:22:28+01:00",
+    "2026-12-16T22:24:43+01:00",
+    "2026-12-16T22:24:53+01:00",
+    "2026-12-16T22:26:19+01:00",
+    "2026-12-16T22:28:32+01:00",
+    "2026-12-16T22:28:33+01:00",
+    "2026-12-16T22:29:22+01:00"
   ],
-  "rev": 16,
+  "rev": 24,
   "waiting": null,
   "waits": [
     {
       "kind": "briefing",
       "from": "2026-12-16T22:14:25+01:00",
       "to": "2026-12-16T22:15:45+01:00"
+    },
+    {
+      "kind": "stop",
+      "from": "2026-12-16T22:24:53+01:00",
+      "to": "2026-12-16T22:26:19+01:00"
+    },
+    {
+      "kind": "briefing",
+      "from": "2026-12-16T22:26:19+01:00",
+      "to": "2026-12-16T22:28:32+01:00"
     }
   ],
   "log": [
@@ -371,6 +437,92 @@ window.STATE =
       "g": "G3",
       "ok": true,
       "problems": 0
+    },
+    {
+      "t": "2026-12-16T22:24:43+01:00",
+      "k": "stage",
+      "id": "plan",
+      "act": "done"
+    },
+    {
+      "t": "2026-12-16T22:24:43+01:00",
+      "k": "plan-models",
+      "provider": "anthropic",
+      "applied": true,
+      "tickets": 3,
+      "blocked": 0
+    },
+    {
+      "t": "2026-12-16T22:24:53+01:00",
+      "k": "ask",
+      "kind": "stop",
+      "note": "новый чат: агенты зарегистрированы"
+    },
+    {
+      "t": "2026-12-16T22:26:19+01:00",
+      "k": "answered",
+      "kind": "stop"
+    },
+    {
+      "t": "2026-12-16T22:26:19+01:00",
+      "k": "ask",
+      "kind": "briefing",
+      "note": "дополнительный раунд: пять возможных пробелов в требованиях"
+    },
+    {
+      "t": "2026-12-16T22:28:32+01:00",
+      "k": "answered",
+      "kind": "briefing"
+    },
+    {
+      "t": "2026-12-16T22:28:32+01:00",
+      "k": "gate",
+      "g": "G1",
+      "ok": true,
+      "open": 0,
+      "total": 54
+    },
+    {
+      "t": "2026-12-16T22:28:33+01:00",
+      "k": "tickets",
+      "n": 3
+    },
+    {
+      "t": "2026-12-16T22:28:33+01:00",
+      "k": "gate",
+      "g": "G3",
+      "ok": true,
+      "problems": 0
+    },
+    {
+      "t": "2026-12-16T22:28:33+01:00",
+      "k": "gate",
+      "g": "G1",
+      "ok": false,
+      "reason": "plan-changed"
+    },
+    {
+      "t": "2026-12-16T22:28:33+01:00",
+      "k": "gate",
+      "g": "G2",
+      "ok": false,
+      "reason": "plan-changed"
+    },
+    {
+      "t": "2026-12-16T22:28:33+01:00",
+      "k": "gate",
+      "g": "G4",
+      "ok": false,
+      "reason": "plan-changed"
+    },
+    {
+      "t": "2026-12-16T22:29:22+01:00",
+      "k": "gate",
+      "g": "G2",
+      "ok": true,
+      "found": 1,
+      "fixed": 1,
+      "deferred": 0
     }
   ],
   "reqList": [
@@ -618,38 +770,121 @@ window.STATE =
       "id": "G04",
       "text": "После приёмки агент пушит код в mrAibo/Schopfloor_DSH и ставит topic dsh-plugin, спросив отдельно (ответ «Ок, всё» на вопрос 3)",
       "status": "in-ticket"
+    },
+    {
+      "id": "G05",
+      "text": "Седьмой инструмент guardian_add_requirement: дописывает пункт с новым номером, ничего не сбрасывая (ответ «Ок, всё», доп. раунд, вопрос 1)",
+      "status": "in-ticket"
+    },
+    {
+      "id": "G06",
+      "text": "Требования отмечает выполненными модель через guardian_update_requirement; завершённая задача и отчёт слепой приёмки статусы требований сами не меняют (ответ «Ок, всё», вопрос 2)",
+      "status": "in-ticket"
+    },
+    {
+      "id": "G07",
+      "text": "При guardian_init с replace прежний манифест сохраняется в .dsh/guardian-archive/<дата>.json (ответ «Ок, всё», вопрос 3)",
+      "status": "in-ticket"
+    },
+    {
+      "id": "G08",
+      "text": "icon.svg и подписи вкладки на en / zh / ru (ответ «Ок, всё», вопрос 4)",
+      "status": "in-ticket"
+    },
+    {
+      "id": "G09",
+      "text": "GitHub Actions: сборка и тесты на каждый push, значок в README (ответ «Ок, всё», вопрос 5)",
+      "status": "in-ticket"
     }
   ],
   "gates": {
     "G1": {
-      "ok": true,
-      "at": "2026-12-16T22:20:05+01:00",
-      "open": 0,
-      "total": 49
+      "ok": false,
+      "at": "2026-12-16T22:28:33+01:00",
+      "reason": "plan-changed"
     },
     "G2": {
       "ok": true,
-      "at": "2026-12-16T22:20:56+01:00",
+      "at": "2026-12-16T22:29:22+01:00",
       "found": 1,
       "fixed": 1,
       "deferred": 0
     },
     "G3": {
       "ok": true,
-      "at": "2026-12-16T22:22:23+01:00",
+      "at": "2026-12-16T22:28:33+01:00",
       "problems": 0
+    },
+    "G4": {
+      "ok": false,
+      "at": "2026-12-16T22:28:33+01:00",
+      "reason": "plan-changed"
     }
   },
   "result": null,
   "gateMark": "ba2db28ecfb34334d5052e910728657ed2f83f7bf8ace1bf0b29522bcf0a2849",
   "skillVersion": "2.8.0",
   "spend": {
-    "byRole": {},
-    "byModel": {},
+    "byRole": {
+      "reviewer": {
+        "n": 2,
+        "input": 12,
+        "output": 6414,
+        "cache_read": 52798,
+        "cache_write": 69559,
+        "tokens": 6426,
+        "hit": 43
+      }
+    },
+    "byModel": {
+      "sonnet": {
+        "n": 2,
+        "input": 12,
+        "output": 6414,
+        "cache_read": 52798,
+        "cache_write": 69559,
+        "tokens": 6426,
+        "hit": 43
+      }
+    },
     "byTicket": {}
   },
   "history": [],
   "logFailures": 0,
-  "planContractDigest": "73eea9d0813553a203a32cd29235edb16e26f8264e900772584e35be7ff7f5bf",
-  "planValidationDigest": "c967d85e681536636ffb002ae721e5be21f452dbecf3dcb3507897d74dc03e10"
+  "planContractDigest": "99c3cd0e304716747163d204fa0c37d463974eee4708eb627af35cc4fbe6be40",
+  "planValidationDigest": "056e64cbb0c8264b1746fb0603cdd57e1b6ca6a49ae300904f4087f919ee162c",
+  "roleAgents": {
+    "reviewer": {
+      "agentType": "autopilot-reviewer-2026-12-16-dsh-requirement-guardian",
+      "agentFile": ".claude/agents/autopilot-reviewer-2026-12-16-dsh-requirement-guardian.md",
+      "model": "sonnet",
+      "effort": "high",
+      "effortEnforced": true,
+      "profileSha": "464bf15730084429dab6762df7a998670be7415f7be5cda231e8b85075619b91"
+    },
+    "acceptance": {
+      "agentType": "autopilot-acceptance-2026-12-16-dsh-requirement-guardian",
+      "agentFile": ".claude/agents/autopilot-acceptance-2026-12-16-dsh-requirement-guardian.md",
+      "model": "sonnet",
+      "effort": "medium",
+      "effortEnforced": true,
+      "profileSha": "1ba231462b289c0cb05aaedb5415f62b1f3d24e88ef5e3856abe8788db73db21"
+    },
+    "explorer": {
+      "agentType": "autopilot-explorer-2026-12-16-dsh-requirement-guardian",
+      "agentFile": ".claude/agents/autopilot-explorer-2026-12-16-dsh-requirement-guardian.md",
+      "model": "haiku",
+      "effort": "low",
+      "effortEnforced": true,
+      "profileSha": "5f92ba117439d0871830dded58b2719462ec754e3b637932f38b536eabfb2e8a"
+    }
+  },
+  "repairAgent": {
+    "agentType": "autopilot-executor-repair-2026-12-16-dsh-requirement-guardian",
+    "agentFile": ".claude/agents/autopilot-executor-repair-2026-12-16-dsh-requirement-guardian.md",
+    "model": "sonnet",
+    "effort": "high",
+    "effortEnforced": true,
+    "profileSha": "6d9664e6a642350af8e52926fd64116b0a47d83cd34826a3827608f32a6cba8e"
+  }
 }
