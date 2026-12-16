@@ -58,7 +58,7 @@ export class RequirementGuardian {
       }
       const at = now()
       const state: GuardianState = {
-        version: 1, revision: 0, sourceText: text, requirements: this.makeRequirements(items, 1, at), tasks: [], createdAt: at, updatedAt: at,
+        version: 1, revision: existing?.revision ?? 0, sourceText: text, requirements: this.makeRequirements(items, 1, at), tasks: [], createdAt: at, updatedAt: at,
       }
       await store.save(state)
       return state

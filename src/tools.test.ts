@@ -9,7 +9,7 @@ import { buildAuditPrompt } from './orchestrator.js'
 import { RequirementGuardian } from './service.js'
 import { decideRequirementStatus } from './tools.js'
 
-const exec = { agent: { session: 's1' }, signal: new AbortController().signal }
+const exec = { agent: { session: { id: 's1' } }, signal: new AbortController().signal }
 const askWith = (answer: string[]) => {
   const seen: any[] = []
   const ask: UserQuestionsLike = { async ask(req) { seen.push(req); return { answers: [{ id: 'cancel', selected: answer }] } } }
@@ -69,4 +69,22 @@ test('apply registers all seven tools and provides ctx.requirementGuardian', () 
   assert.ok(provided.requirementGuardian instanceof RequirementGuardian)
   assert.deepEqual(routes, ['/guardian/api/state'])
   assert.ok(inject.includes('subagents'))
+})
+
+test('tool call remembers the root under session.id (object session)', async () => {
+  const tools: ToolDefinition[] = []
+  const root = await mkdtemp(join(tmpdir(), 'guardian-sess-'))
+  const seen: unknown[] = []
+  const ctx = {
+    tools: { register: (d: ToolDefinition) => (tools.push(d), () => {}) }, subagents: {},
+    workingDirectory: { get: (s: unknown) => (seen.push(s), root) },
+    webServer: { register: () => () => {} }, effect: (fn: () => unknown) => fn(), provide: () => {}, get: () => undefined,
+  } as unknown as PluginCtx
+  apply(ctx)
+  const session = { id: 'sess-42' }
+  await tools.find((t) => t.name === 'guardian_status')!.execute({}, { agent: { session }, signal: exec.signal })
+  assert.equal(seen[0], session)
+  const g = new RequirementGuardian()
+  g.rememberSession(session.id, root)
+  assert.equal(g.rootForSession('sess-42'), root)
 })

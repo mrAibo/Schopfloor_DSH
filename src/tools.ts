@@ -55,7 +55,7 @@ export function registerTools(ctx: PluginCtx, guardian: RequirementGuardian, run
   const rootOf = (exec: ToolExec): string => {
     if (!exec.agent) throw new Error('Guardian tools need a calling agent.')
     const root = findProjectRoot(ctx.workingDirectory.get(exec.agent.session))
-    guardian.rememberSession(exec.agent.session, root)
+    guardian.rememberSession(exec.agent.session.id, root)
     return root
   }
   const tool = (

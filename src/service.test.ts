@@ -7,7 +7,7 @@ import { launchTask, runBlindAcceptance, type RunResult, type TaskRunner } from 
 import { RequirementGuardian } from './service.js'
 
 const tmp = () => mkdtemp(join(tmpdir(), 'guardian-svc-'))
-const exec = { agent: { session: 's1' }, signal: new AbortController().signal }
+const exec = { agent: { session: { id: 's1' } }, signal: new AbortController().signal }
 
 /** Фальшивый раннер: результат завершается вручную. */
 function fakeRunner() {
@@ -110,4 +110,13 @@ test('resume marks running tasks interrupted', async () => {
   assert.equal(r?.state.tasks[0]?.status, 'interrupted')
   assert.equal((await g.status(root))!.tasks[0]?.status, 'interrupted')
   assert.equal(await g.resume(await tmp()), undefined)
+})
+
+test('init with replace raises revision strictly above the old one', async () => {
+  const g = new RequirementGuardian(), root = await tmp()
+  await g.init(root, '- a')
+  await g.setRequirementStatus(root, 'R01', 'done')
+  const before = (await g.status(root))!.revision
+  const after = await g.init(root, '- b', { replace: true })
+  assert.ok(after.revision > before)
 })

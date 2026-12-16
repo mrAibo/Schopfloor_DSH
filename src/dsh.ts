@@ -1,5 +1,6 @@
 /** Минимальные локальные типы сервисов DSH (пакеты @deepseek-ai/* в рантайм не импортируются). */
-export interface AgentLike { session: string }
+export interface SessionLike { id: string }
+export interface AgentLike { session: SessionLike }
 export interface ToolExec { callId?: string; agent?: AgentLike; signal: AbortSignal }
 export interface ContentBlock { type: string; text?: string }
 export interface SubagentResultLike { output: readonly ContentBlock[]; stopReason: string; diagnostic?: string }
@@ -35,7 +36,7 @@ export interface HttpRes { statusCode: number; setHeader(name: string, value: st
 export interface PluginCtx {
   tools: { register(def: ToolDefinition): () => void }
   subagents: SubagentsLike
-  workingDirectory: { get(session: string): string }
+  workingDirectory: { get(session: SessionLike): string }
   webServer: { register(route: { kind: 'exact' | 'prefix'; path: string; handler(req: HttpReq, res: HttpRes): void | Promise<void> }): () => void }
   effect(fn: () => (() => void) | void, label?: string): unknown
   provide(name: string, value: unknown): unknown
