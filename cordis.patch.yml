@@ -2,3 +2,9 @@
     - id: guardian
       name: 'dsh-requirement-guardian'
       config: {}
+    - id: guardian-skill-filesystem
+      name: '@deepseek-ai/dsh-skill-filesystem'
+      config:
+        providerName: dsh-requirement-guardian
+        includeDefaultRoots: true
+        bundledSkillDir: !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('dsh-requirement-guardian/package.json')), 'skills')
