@@ -78,7 +78,7 @@ For the maintainer. Order matters:
 2. npm: `npm login`, затем `npm publish --access public` (`prepublishOnly` соберёт код).
 3. Каталог: открыть PR в `awesome-dsh-plugin` (шаги ниже).
 
-## Catalog listing
+## Catalog listing (Участие в каталогах)
 
 To get into `awesome-dsh-plugin/awesome-dsh-plugin`:
 
