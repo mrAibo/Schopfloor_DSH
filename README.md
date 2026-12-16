@@ -1,0 +1,99 @@
+[![CI](https://github.com/mrAibo/Schopfloor_DSH/actions/workflows/ci.yml/badge.svg)](https://github.com/mrAibo/Schopfloor_DSH/actions/workflows/ci.yml)
+
+# dsh-requirement-guardian
+
+A DeepSeek Harness (DSH) plugin that keeps every requirement from getting lost: a numbered manifest, tasks run in isolated subagents, blind acceptance and a compact sidebar tab.
+
+## What it does
+
+- Stores the user's requirements as a numbered manifest (`R01`, `R02`, ...) in `.dsh/guardian-state.json` in the project root. The file survives restarts.
+- Runs each task in an isolated subagent that sees only the task description and the requirements it covers.
+- Blind acceptance: a fresh subagent gets only the original requirements text and the project path, and reports mismatches.
+- Only `guardian_update_requirement` changes a requirement's status. Finished tasks and acceptance reports never do. Cancelling a requirement asks the user to confirm.
+- A "Guardian" tab in the right sidebar shows progress, requirements and tasks (en / zh / ru).
+- Ships the Skill `requirement-guardian`, which tells the agent how to use the tools.
+
+## Installation
+
+The plugin needs a profile with the web UI (it uses the `webServer` service). Requires DSH >= 0.2.1-rc.5 and Node ^22.19 or >=24.
+
+From npm (after it is published):
+
+```bash
+dsh plugin --profile web add dsh-requirement-guardian
+dsh --profile web
+```
+
+Manually, from a local checkout:
+
+```bash
+git clone https://github.com/mrAibo/Schopfloor_DSH
+cd Schopfloor_DSH
+npm install
+npm run build
+dsh plugin --profile web add /absolute/path/to/Schopfloor_DSH
+```
+
+Use a throw-away profile name instead of `web` to try it without touching your own profile. `dsh plugin` writes the package into the profile and adds the plugin to the profile's bundles; a profile created that way starts with the base bundle only, so add `@deepseek-ai/dsh-web-app` to `dsh.profile.bundles` in its `package.json` if you need the web UI there. See `docs/install-check.md` for what was and was not verified.
+
+## Usage
+
+Describe your requirements to the agent. The Skill makes it call the tools below; you can also ask for them by name.
+
+| Tool | Arguments | Example |
+|---|---|---|
+| `guardian_init` | `text`, `replace?` | `guardian_init({ text: "1. Login page\n2. Export to CSV" })` creates R01, R02. An existing manifest is refused unless `replace: true` (it is archived to `.dsh/guardian-archive/`). |
+| `guardian_add_requirement` | `text` | `guardian_add_requirement({ text: "Dark theme" })` appends R03. |
+| `guardian_status` | none | Shows progress, every requirement with its status and active tasks. |
+| `guardian_add_task` | `title`, `description`, `requirementIds[]` | `guardian_add_task({ title: "Login", description: "Build the login page in src/login", requirementIds: ["R01"] })` starts an isolated subagent. |
+| `guardian_update_requirement` | `id`, `status`, `note?` | `guardian_update_requirement({ id: "R01", status: "done" })`. Statuses: `open`, `in-progress`, `done`, `cancelled`. |
+| `guardian_blind_accept` | none | A fresh subagent compares the project against the original text and returns a report. Changes no statuses. |
+| `guardian_resume` | none | Reloads the manifest from disk after a crash; tasks that were running are marked `interrupted`. |
+
+Tab: open the right sidebar and pick "Guardian". It refreshes every 2 seconds.
+
+Skill: `requirement-guardian` is loaded through `@deepseek-ai/dsh-skill-filesystem` (see `cordis.patch.yml`) and appears in the agent's skill list.
+
+## MVP limitations
+
+- Tasks run one at a time per call; no parallel waves yet.
+- No automatic gates; the only check is that a task references existing requirements (`src/gates.ts` is the seam for more).
+- One manifest per project root (the nearest ancestor with `.git`, else the working directory).
+- The tab is read-only: statuses change through the agent, not the UI.
+- Not tested against a live model session in this release (see `docs/install-check.md`).
+
+## Publishing
+
+For the maintainer. Order matters:
+
+1. GitHub: push to `mrAibo/Schopfloor_DSH` and add the topic `dsh-plugin` (catalogs may pick it up automatically).
+2. npm: `npm login`, then `npm publish --access public` (`prepublishOnly` builds).
+3. Catalog: open a PR to `awesome-dsh-plugin` (see below).
+
+### Публикация (по-русски)
+
+Для мейнтейнера. Порядок важен:
+
+1. GitHub: запушить в `mrAibo/Schopfloor_DSH` и добавить topic `dsh-plugin` (каталоги могут подхватить его автоматически).
+2. npm: `npm login`, затем `npm publish --access public` (`prepublishOnly` соберёт код).
+3. Каталог: открыть PR в `awesome-dsh-plugin` (шаги ниже).
+
+## Catalog listing
+
+To get into `awesome-dsh-plugin/awesome-dsh-plugin`:
+
+1. Fork `awesome-dsh-plugin/awesome-dsh-plugin` on GitHub.
+2. Copy `awesome-dsh-plugin-entry.yml` from this repository to `data/plugins/mrAibo__Schopfloor_DSH.yml` in the fork (check the field names against the catalog's contributing guide).
+3. Commit and open a pull request to the upstream repository.
+
+## References
+
+Read for patterns, no code copied:
+
+- `dsh-orchestrate` (npm 0.3.0): orchestration patterns.
+- `dsh-sidebar-suite` (github.com/YONAN1269/dsh-sidebar-suite): sidebar UI.
+- `881047/dsh-Schopfloor`: not found on GitHub on 2026-12-16. The Skill approach follows the methodology at github.com/mrAibo/Shopfloor.
+
+## License
+
+MIT, Aleksej Voronin, 2026.
