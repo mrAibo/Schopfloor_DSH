@@ -111,3 +111,16 @@ export function createSpawnRunner(subagents: SubagentsLike): TaskRunner         
 ## Что построили тикеты
 
 (заполняется по ходу)
+
+## Что построил таск 01 (дополнения к границам)
+- `TaskRunner` имеет второй метод `audit(prompt, exec): Promise<RunHandle>`; `RunResult = {ok, text, error?}`, `RunHandle = {childId, result}`.
+- orchestrator.ts: `launchTask(guardian, runner, root, input, exec)`, `runBlindAcceptance(guardian, runner, root, exec)`.
+- tools.ts: `decideRequirementStatus(guardian, root, args, ask|undefined, exec)`, `formatStatus(state)`. http.ts: `createStateHandler(guardian)`.
+- `inject = ['tools','subagents','workingDirectory','webServer']`; `userQuestions` берётся через `ctx.get` в момент отмены требования.
+
+## Что построил таск 02
+- Вкладка правой панели: id `dsh-requirement-guardian:panel`, kind `guardian`, слот `sidebar.right.pane.tab`; опрос GET /guardian/api/state раз в 2 с, перерисовка при смене revision. Подписи en/zh/ru — в client.js, locale/*.json — только meta.
+- cordis.patch.yml, вторая строка: `@deepseek-ai/dsh-skill-filesystem` (providerName dsh-requirement-guardian, includeDefaultRoots true, bundledSkillDir через `!!js`).
+
+## Что изменил ремонт F1
+- `updateTask(root, id, patch, expect?: Partial<Pick<Task,'childId'|'createdAt'>>): Promise<Task>` — при несовпадении childId/createdAt бросает GuardianError('UNKNOWN_TASK') (поздний результат отбрасывается).

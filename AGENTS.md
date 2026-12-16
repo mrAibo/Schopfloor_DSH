@@ -3,6 +3,39 @@
 
 Плагин DeepSeek Harness (Cordis): манифест требований, задачи в изолированных субагентах, «слепая приёмка» и компактный виджет в боковой панели.
 
+## Команды
+
+```
+npm ci
+npm run check                                   # tsc в lib/ + node --test (26 тестов)
+node --test lib/store.test.js                   # один файл — после npm run build
+npm pack --dry-run                              # состав пакета (18 файлов)
+dsh plugin --profile <имя> add <файл.tgz>       # установка в профиль DSH
+dsh --profile <имя> --dump-config               # слой плагина виден в конфиге
+```
+
+## Где что
+
+- `src/index.ts` — вход плагина (`apply`); `src/tools.ts` — семь инструментов `guardian_*`.
+- `src/store.ts` + `src/parser.ts` — состояние в `.dsh/guardian-state.json` и разбор нумерованного брифа; `src/service.ts` — `ctx.requirementGuardian`.
+- `src/orchestrator.ts` — задачи в субагентах и слепая приёмка; `src/gates.ts` — условия отмены и приёмки.
+- `client.js` — вкладка в `sidebar.right` (подписи en/zh/ru зашиты в файл); `src/http.ts` — HTTP-роуты для неё.
+- `cordis.patch.yml` + `skills/requirement-guardian/` — подключение Skill через `@deepseek-ai/dsh-skill-filesystem`.
+- `awesome-dsh-plugin-entry.yml` — запись для каталога; `.github/workflows/ci.yml` — CI (Node 22 и 24).
+
+## Подводные камни
+
+- `lib/` — результат сборки, тесты гоняются по нему: перед `node --test` нужен `npm run build`.
+- Вживую плагин не запустить без ключа DeepSeek: вкладка, `guardian_add_task`, `guardian_blind_accept` и диалог отмены проверены только юнит-тестами и моками.
+- `guardian_init` с `replace` архивирует старый манифест в `.dsh/guardian-archive/`; номера задач после него идут с T01, поздний результат старого субагента отбрасывается по childId.
+- Статусы требований ставит только модель (`guardian_update_requirement`); задача и слепая приёмка их не меняют. Отмена требует диалога через `userQuestions`.
+- Промпт аудитора не должен содержать слов «task/status» — это проверяет тест.
+- `.claude/` и `brief.md` в корне — не часть пакета.
+
+## Окружение
+
+Переменных окружения плагин не читает.
+
 ## Как здесь работает Autopilot
 
 Сборка ведётся навыком `/shopfloor`. Требования, спецификация и таски — в `.autopilot/`.
