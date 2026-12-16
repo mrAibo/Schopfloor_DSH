@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Blind acceptance now runs under the shipped `guardian-auditor` agent preset. A fail-closed tool guard (`src/auditor.ts`, exported as `dsh-requirement-guardian/auditor`) allows only `read`, `glob` and `grep`, confines paths to the project root, excludes `.dsh/`, rejects home-relative `~` paths and disables the tools when the project root cannot be determined. The auditor prompt no longer pretends to be the permission boundary; if DSH cannot mount the preset, acceptance fails instead of falling back to the parent agent's tools. Requires DSH >= 0.2.2-rc.1.
 - `guardian_add_task` moves its open requirements to `in-progress` only after the subagent has started. If `runner.run` fails to start it, the task is marked `failed` and the requirements stay `open`.
 - The state endpoint treats a throwing `workspaceFiles.scopeOf` lookup (for example, an unknown session) as an unresolved session and returns an empty state instead of HTTP 500.
 - The "Guardian" tab is now bound to the current DSH session (`sessionId` from the slot's standard props). The server resolves the session's project through DSH: a live agent via `agents.get(sessionId)` + `workingDirectory.get(agent.session)`, and a stored session via `workspaceFiles.scopeOf(sessionId)`. If DSH cannot resolve it, the plugin uses the session→project mapping learned when a `guardian_*` tool runs. An explicit session with no known project shows "No manifest yet" instead of another project's manifest; the no-session request keeps the old last-project fallback.

@@ -19,7 +19,7 @@ export interface SubagentsLike {
     label: string
     signal: AbortSignal
     delivery: 'parent' | 'caller'
-    request: { prompt: ContentBlock[]; parent: AgentLike; cwd?: string }
+    request: { prompt: ContentBlock[]; parent: AgentLike; cwd?: string; agentPreset?: string }
   }): Promise<{ childId: string; result: Promise<SubagentResultLike> }>
 }
 export interface UserQuestionsLike {

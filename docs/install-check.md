@@ -23,3 +23,4 @@ DSH 0.2.2-rc.1, Node on Windows 11. Nothing here was invented; unverified items 
 - `dsh plugin add` of the `.tgz` itself (only the link install was run).
 - The catalog entry's field names against the real `awesome-dsh-plugin` schema (not read; no network step was made).
 - The CI workflow was not run (no push).
+- Mounting the `guardian-auditor` preset in a booted DSH, and the rights guard blocking tools in a live auditor agent (checked against DSH 0.2.2-rc.1 sources and covered by mock unit tests only).

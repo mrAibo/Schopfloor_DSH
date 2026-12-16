@@ -1,0 +1,118 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join, relative } from 'node:path'
+import {
+  AUDITOR_PRESET, AUDITOR_TOOLS, apply, checkAuditorTool, inject,
+  type AuditDirs, type AuditToolExec, type AuditorGuardCtx,
+} from './auditor.js'
+import type { SubagentsLike, ToolExec } from './dsh.js'
+import { createSpawnRunner } from './orchestrator.js'
+import type { Task } from './types.js'
+
+async function makeProject() {
+  const root = await mkdtemp(join(tmpdir(), 'guardian-audit-'))
+  await mkdir(join(root, '.dsh'))
+  await mkdir(join(root, 'src'))
+  await writeFile(join(root, '.dsh', 'guardian-state.json'), '{"requirements":[]}')
+  await writeFile(join(root, 'src', 'a.ts'), 'export const a = 1')
+  return root
+}
+
+const dirs = (root: string, cwd = root): AuditDirs => ({ root, cwd })
+const call = (name: string, args: unknown): AuditToolExec => ({ name, arguments: args })
+
+test('auditor guard allows only read/glob/grep and fails closed without a root', () => {
+  assert.deepEqual([...AUDITOR_TOOLS], ['read', 'glob', 'grep'])
+  for (const name of ['write', 'edit', 'apply_patch', 'pwsh', 'run_code', 'subagent', 'guardian_update_requirement', 'guardian_blind_accept']) {
+    assert.match(checkAuditorTool(call(name, {}), { root: '/proj', cwd: '/proj' }) ?? '', /read-only and may only call read, glob, grep/)
+  }
+  assert.match(checkAuditorTool(call('read', { file_path: 'a' }), undefined) ?? '', /could not determine the project root/)
+})
+
+test('read is confined to the project and cannot open .dsh', async () => {
+  const root = await makeProject()
+  const outside = await mkdtemp(join(tmpdir(), 'guardian-audit-outside-'))
+  await writeFile(join(outside, 'secret.txt'), 'secret')
+  assert.equal(checkAuditorTool(call('read', { file_path: 'src/a.ts' }), dirs(root)), undefined)
+  assert.equal(checkAuditorTool(call('read', { file_path: join(root, 'src', 'a.ts') }), dirs(root)), undefined)
+  assert.equal(checkAuditorTool(call('read', { file_path: 'a.ts' }), dirs(root, join(root, 'src'))), undefined)
+  assert.match(checkAuditorTool(call('read', { file_path: '.dsh/guardian-state.json' }), dirs(root)) ?? '', /\.dsh/)
+  assert.match(checkAuditorTool(call('read', { file_path: 'src/../.dsh/guardian-state.json' }), dirs(root)) ?? '', /\.dsh/)
+  assert.match(checkAuditorTool(call('read', { file_path: join(outside, 'secret.txt') }), dirs(root)) ?? '', /outside the project root/)
+  assert.match(checkAuditorTool(call('read', { file_path: relative(root, join(outside, 'secret.txt')) }), dirs(root)) ?? '', /outside the project root/)
+  assert.match(checkAuditorTool(call('read', { file_path: '~/.ssh/id_rsa' }), dirs(root)) ?? '', /home-relative/)
+  assert.match(checkAuditorTool(call('read', { file_path: '~\\secret.txt' }), dirs(root)) ?? '', /home-relative/)
+  assert.match(checkAuditorTool(call('read', { file_path: '.' }), dirs(root)) ?? '', /project root itself/)
+})
+
+test('glob may list the project but cannot enter .dsh or parent directories', async () => {
+  const root = await makeProject()
+  assert.equal(checkAuditorTool(call('glob', { pattern: '**/*.ts' }), dirs(root)), undefined)
+  assert.match(checkAuditorTool(call('glob', { pattern: '**/.dsh/**' }), dirs(root)) ?? '', /\.dsh/)
+  assert.match(checkAuditorTool(call('glob', { pattern: '../*' }), dirs(root)) ?? '', /parent directories/)
+  assert.match(checkAuditorTool(call('glob', { pattern: '**/*', path: '.dsh' }), dirs(root)) ?? '', /\.dsh/)
+  assert.equal(checkAuditorTool(call('glob', { pattern: '**/*.ts', path: 'src' }), dirs(root)), undefined)
+  assert.match(checkAuditorTool(call('glob', { pattern: '**/*', path: '..' }), dirs(root)) ?? '', /outside the project root/)
+})
+
+test('grep requires an in-project path and cannot reach .dsh', async () => {
+  const root = await makeProject()
+  assert.match(checkAuditorTool(call('grep', { pattern: 'a' }), dirs(root)) ?? '', /must name a path/)
+  assert.equal(checkAuditorTool(call('grep', { pattern: 'a', path: 'src' }), dirs(root)), undefined)
+  assert.equal(checkAuditorTool(call('grep', { pattern: 'a', path: 'src/a.ts' }), dirs(root)), undefined)
+  assert.match(checkAuditorTool(call('grep', { pattern: 'a', path: '.' }), dirs(root)) ?? '', /project root itself/)
+  assert.match(checkAuditorTool(call('grep', { pattern: 'a', path: '.dsh' }), dirs(root)) ?? '', /\.dsh/)
+  assert.match(checkAuditorTool(call('grep', { pattern: 'a', path: 'src', include: '.dsh/**' }), dirs(root)) ?? '', /include/)
+  assert.match(checkAuditorTool(call('grep', { pattern: 'a', path: 'src', include: '../x' }), dirs(root)) ?? '', /include/)
+})
+
+test('auditor plugin registers the guard for the agent working directory', async () => {
+  const root = await makeProject()
+  let registered: ((exec: AuditToolExec) => string | undefined) | undefined
+  const ctx: AuditorGuardCtx = {
+    tools: { guard: (guard) => ((registered = guard), () => {}) },
+    workingDirectory: { get: () => root },
+    effect: (fn) => fn(),
+  }
+  assert.deepEqual(inject, ['tools', 'workingDirectory'])
+  apply(ctx)
+  assert.ok(registered)
+  const guard = registered
+  const exec = (name: string, args: unknown): AuditToolExec => ({ name, arguments: args, agent: { session: { id: 'audit' } } })
+  assert.equal(guard(exec('read', { file_path: 'src/a.ts' })), undefined)
+  assert.match(guard(exec('read', { file_path: '.dsh/guardian-state.json' })) ?? '', /\.dsh/)
+  assert.match(guard(exec('write', { file_path: 'x' })) ?? '', /read-only/)
+})
+
+test('blind acceptance requests the guardian-auditor preset and task runs do not', async () => {
+  const specs: Array<{ request?: { agentPreset?: string } }> = []
+  const subagents: SubagentsLike = {
+    async startActivation(spec) {
+      specs.push(spec)
+      return { childId: 'child-1', result: Promise.resolve({ output: [{ type: 'text', text: 'No mismatches' }], stopReason: 'completed' }) }
+    },
+  }
+  const runner = createSpawnRunner(subagents)
+  const exec: ToolExec = { agent: { session: { id: 's' } }, signal: new AbortController().signal }
+  await runner.audit('audit prompt', exec)
+  assert.equal(specs[0]?.request?.agentPreset, AUDITOR_PRESET)
+  await runner.run({ id: 'T01', title: 'task' } as Task, 'task prompt', exec)
+  assert.equal(specs[1]?.request?.agentPreset, undefined)
+})
+
+test('package and patch declare the restricted guardian-auditor preset and guard export', async () => {
+  const patch = await readFile(new URL('../cordis.patch.yml', import.meta.url), 'utf8')
+  const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')) as { exports: Record<string, string> }
+  assert.match(patch, /id:\s+preset-guardian-auditor[\s\S]*?name:\s+'@deepseek-ai\/dsh-agent-preset'/)
+  assert.match(patch, /id:\s+guardian-auditor\s*\n/)
+  assert.match(patch, /name:\s+'dsh-requirement-guardian\/auditor'/)
+  assert.match(patch, /read:\s+true/)
+  assert.match(patch, /readImage:\s+false/)
+  assert.match(patch, /write:\s+false/)
+  assert.match(patch, /edit:\s+false/)
+  assert.match(patch, /applyPatch:\s+false/)
+  assert.match(patch, /sampleOverCapGlobResults:\s+false/)
+  assert.equal(pkg.exports['./auditor'], './lib/auditor.js')
+})

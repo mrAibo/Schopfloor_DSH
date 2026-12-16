@@ -14,12 +14,12 @@
 
 - Push ветки `fix/repo-review-improvements` и PR #1 сделаны; topic `dsh-plugin` не добавлен — ждёт отдельного вопроса.
 - `npm publish` и PR в `awesome-dsh-plugin` — за пользователем; поля `awesome-dsh-plugin-entry.yml` не сверены со схемой каталога.
-- Живая проверка в DSH: вкладка Guardian, `guardian_add_task`, `guardian_blind_accept`, диалог отмены, загрузка Skill, состояние после перезапуска — нужен вход в DeepSeek.
+- Живая проверка в DSH: вкладка Guardian, `guardian_add_task`, `guardian_blind_accept`, preset `guardian-auditor` и guard, диалог отмены, загрузка Skill, состояние после перезапуска — нужен вход в DeepSeek.
 - GitHub Actions на сервере ещё не запускались.
 
 ## Известные баги
 
-- Аудитор «слеп» только промптом, не правами.
+- Нет.
 
 ## Правки без автопилота
 
@@ -28,3 +28,4 @@
 - 2026-12-16 — вкладка привязана к сессии DSH, валидация отмены больше не пишет состояние, закрыта гонка `replace` с `runner.run`/`updateTask`, сохранение повторяет `rename` при EPERM/EACCES/EBUSY на Windows, `docs/` включён в пакет, CI проверяет синтаксис `client.js` и состав пакета; добавлены тесты — по итогам ревью репозитория.
 - 2026-12-16 — вкладка после рестарта DSH определяет корень по id сессии через `agents.get`/`workingDirectory.get` и `workspaceFiles.scopeOf`; запасной путь — карта из `guardian_*` — по замечанию к предыдущей правке.
 - 2026-12-16 — `guardian_add_task` переводит требования в `in-progress` только после успешного старта субагента, поэтому упавший `runner.run` оставляет их `open`; исключение `workspaceFiles.scopeOf` теперь даёт пустое состояние, а не 500 — по замечанию к предыдущей правке.
+- 2026-12-17 — слепая приёмка запускается в preset `guardian-auditor` с read-only инструментами; guard `dsh-requirement-guardian/auditor` разрешает только `read`/`glob`/`grep` внутри проекта, запрещает `.dsh/` и `~`-пути, отказывает при неопределённом корне; промпт больше не граница прав — по замечанию «закрой последний известный баг».

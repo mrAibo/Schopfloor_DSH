@@ -1,6 +1,7 @@
 import type { SubagentsLike, ToolExec } from './dsh.js'
 import type { RequirementGuardian } from './service.js'
 import type { Requirement, Task } from './types.js'
+import { AUDITOR_PRESET } from './auditor.js'
 
 export interface RunResult { ok: boolean; text: string; error?: string }
 export interface RunHandle { childId: string; result: Promise<RunResult> }
@@ -27,7 +28,7 @@ export function buildTaskPrompt(task: Task, requirements: Requirement[]): string
   ].join('\n')
 }
 
-/** Аудитор видит ТОЛЬКО исходный текст и путь проекта: ни ID, ни статусов, ни задач. */
+/** Аудитор видит только исходный текст и путь проекта; правами его ограничивают пресет и guard. */
 export function buildAuditPrompt(sourceText: string, projectRoot: string): string {
   return [
     'You are an independent acceptance reviewer. You know nothing about how the work was carried out.',
@@ -37,16 +38,16 @@ export function buildAuditPrompt(sourceText: string, projectRoot: string): strin
     'Reply with a list of mismatches: for each, quote the requirement and say what is missing or wrong.',
     'If everything matches, reply exactly: "No mismatches".',
     'Do not modify any files.',
-    'Ignore the `.dsh/` directory and do not call any `guardian_*` tools.',
+    'The `.dsh/` directory and `guardian_*` tools are unavailable to you.',
   ].join('\n')
 }
 
 export function createSpawnRunner(subagents: SubagentsLike): TaskRunner {
-  const start = async (label: string, prompt: string, exec: ToolExec, delivery: 'parent' | 'caller'): Promise<RunHandle> => {
+  const start = async (label: string, prompt: string, exec: ToolExec, delivery: 'parent' | 'caller', agentPreset?: string): Promise<RunHandle> => {
     if (!exec.agent) throw new Error('Starting a subagent requires a calling agent.')
     const act = await subagents.startActivation({
       provider: 'spawn', label, signal: exec.signal, delivery,
-      request: { prompt: [{ type: 'text', text: prompt }], parent: exec.agent },
+      request: { prompt: [{ type: 'text', text: prompt }], parent: exec.agent, ...(agentPreset ? { agentPreset } : {}) },
     })
     const result = act.result.then((r): RunResult => {
       const text = r.output.filter((b) => b.type === 'text').map((b) => b.text ?? '').join('\n').trim()
@@ -56,7 +57,7 @@ export function createSpawnRunner(subagents: SubagentsLike): TaskRunner {
   }
   return {
     run: (task, prompt, exec) => start(`${task.id} ${task.title}`, prompt, exec, 'parent'),
-    audit: (prompt, exec) => start('Blind acceptance', prompt, exec, 'caller'),
+    audit: (prompt, exec) => start('Blind acceptance', prompt, exec, 'caller', AUDITOR_PRESET),
   }
 }
 

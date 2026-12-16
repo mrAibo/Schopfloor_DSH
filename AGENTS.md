@@ -20,6 +20,7 @@ dsh --profile <имя> --dump-config               # слой плагина в�
 - `src/index.ts` — вход плагина (`apply`); `src/tools.ts` — семь инструментов `guardian_*`.
 - `src/store.ts` + `src/parser.ts` — состояние в `.dsh/guardian-state.json` и разбор нумерованного брифа; `src/service.ts` — `ctx.requirementGuardian`.
 - `src/orchestrator.ts` — задачи в субагентах и слепая приёмка; `src/gates.ts` — условия отмены и приёмки.
+- `src/auditor.ts` — guard прав аудитора; preset `guardian-auditor` объявлен строкой `preset-guardian-auditor` в `cordis.patch.yml`.
 - `client.js` — вкладка в `sidebar.right` (подписи en/zh/ru зашиты в файл); `src/http.ts` — HTTP-роуты для неё.
 - `cordis.patch.yml` + `skills/requirement-guardian/` — подключение Skill через `@deepseek-ai/dsh-skill-filesystem`.
 - `awesome-dsh-plugin-entry.yml` — запись для каталога; `.github/workflows/ci.yml` — CI (Node 22 и 24).
@@ -29,11 +30,12 @@ dsh --profile <имя> --dump-config               # слой плагина в�
 - `lib/` — результат сборки, тесты гоняются по нему: перед `node --test` нужен `npm run build`.
 - `client.js` не проходит через `tsc`: его синтаксис проверяет `npm run check:client` (`node --check`), и он же входит в `npm run check` и CI.
 - `docs/` входит в npm-пакет (чтобы ссылка из README на `docs/install-check.md` работала в тарболе); состав пакета проверяется через `npm pack --dry-run`, в том числе в CI.
-- Вживую плагин не запустить без ключа DeepSeek: вкладка, `guardian_add_task`, `guardian_blind_accept` и диалог отмены проверены только юнит-тестами и моками.
+- Вживую плагин не запустить без ключа DeepSeek: вкладка, `guardian_add_task`, `guardian_blind_accept`, preset `guardian-auditor` и диалог отмены проверены только юнит-тестами и моками.
 - Вкладка привязана к текущей сессии DSH (`sessionId` из standard-пропа слота). Корень проекта по id сессии определяется через DSH: для живого агента — `agents.get(id)` → `workingDirectory.get(agent.session)`, для сохранённой — `workspaceFiles.scopeOf(id)`. Если сервисы DSH недоступны, используется карта, выученная вызовами `guardian_*`; явная сессия без проекта показывает «No manifest yet», а не чужой проект.
 - В Windows-песочнице DSH `npm run check` может падать на `spawn EPERM` в `node --test` — это ограничение песочницы, а не кода; там запускайте собранные тесты напрямую: `node lib/<name>.test.js`.
 - `guardian_init` с `replace` архивирует старый манифест в `.dsh/guardian-archive/`; номера задач после него идут с T01, поздний результат старого субагента отбрасывается по childId.
 - Статусы требований ставит только модель (`guardian_update_requirement`); задача и слепая приёмка их не меняют. Отмена требует диалога через `userQuestions`.
+- Аудитор запускается с `agentPreset: 'guardian-auditor'` (только `audit`, не задачи). Права задаёт guard `dsh-requirement-guardian/auditor`: только `read`/`glob`/`grep`, пути внутри корня проекта, `.dsh/` и `~`-пути запрещены, при неопределённом корне запрещено всё. Промпт — только дополнительная инструкция. Нужен DSH >= 0.2.2-rc.1.
 - Промпт аудитора не должен содержать слов «task/status» — это проверяет тест.
 - `.claude/` и `brief.md` в корне — не часть пакета.
 

@@ -7,15 +7,15 @@ A DeepSeek Harness (DSH) plugin that keeps every requirement from getting lost: 
 ## What it does
 
 - Stores the user's requirements as a numbered manifest (`R01`, `R02`, ...) in `.dsh/guardian-state.json` in the project root. The file survives restarts.
-- Runs each task in an isolated subagent that sees only the task description and the requirements it covers.
-- Blind acceptance: a fresh subagent gets only the original requirements text and the project path, and reports mismatches.
+- Runs each task in a fresh subagent whose prompt contains only the task description and the requirements it covers.
+- Blind acceptance: a fresh subagent in the restricted `guardian-auditor` preset gets only the original requirements text and the project path in its prompt, and reports mismatches.
 - Only `guardian_update_requirement` changes a requirement's status. Finished tasks and acceptance reports never do. Cancelling a requirement asks the user to confirm.
 - A "Guardian" tab in the right sidebar shows progress, requirements and tasks (en / zh / ru).
 - Ships the Skill `requirement-guardian`, which tells the agent how to use the tools.
 
 ## Installation
 
-The plugin needs a profile with the web UI (it uses the `webServer` service). Requires DSH >= 0.2.1-rc.5 and Node ^22.19 or >=24.
+The plugin needs a profile with the web UI (it uses the `webServer` service). Requires DSH >= 0.2.2-rc.1 and Node ^22.19 or >=24.
 
 From npm (after it is published):
 
@@ -47,12 +47,16 @@ Describe your requirements to the agent. The Skill makes it call the tools below
 | `guardian_status` | none | Shows progress, every requirement with its status and active tasks. |
 | `guardian_add_task` | `title`, `description`, `requirementIds[]` | `guardian_add_task({ title: "Login", description: "Build the login page in src/login", requirementIds: ["R01"] })` starts an isolated subagent. |
 | `guardian_update_requirement` | `id`, `status`, `note?` | `guardian_update_requirement({ id: "R01", status: "done" })`. Statuses: `open`, `in-progress`, `done`, `cancelled`. |
-| `guardian_blind_accept` | none | A fresh subagent compares the project against the original text and returns a report. Changes no statuses. |
+| `guardian_blind_accept` | none | A fresh read-only subagent compares the project against the original text and returns a report. Changes no statuses. |
 | `guardian_resume` | none | Reloads the manifest from disk after a crash; tasks that were running are marked `interrupted`. |
 
 Tab: open the right sidebar and pick "Guardian". It refreshes every 2 seconds. The tab is bound to the current DSH session (`sessionId` from the slot) and asks for that session's project. The server resolves the project's working directory through DSH: `agents.get(sessionId)` + `workingDirectory.get(agent.session)` for a live agent, and `workspaceFiles.scopeOf(sessionId)` for a stored session. So after a DSH restart the tab finds the project without any `guardian_*` call. If DSH cannot resolve the session, the plugin falls back to the session→project mapping learned when a `guardian_*` tool ran in that session; an explicit session never falls back to another project's manifest.
 
 Skill: `requirement-guardian` is loaded through `@deepseek-ai/dsh-skill-filesystem` (see `cordis.patch.yml`) and appears in the agent's skill list. While the stock `skill-filesystem` line is still active, DSH may log repeated warnings about shadowed Skills; they are harmless.
+
+### Auditor permissions
+
+Blind acceptance runs under the `guardian-auditor` agent preset declared in `cordis.patch.yml`. Its tool surface is limited to `read`, `glob` and `grep`; a fail-closed tool guard (`src/auditor.ts`, loaded as `dsh-requirement-guardian/auditor`) also keeps every path inside the project root, makes `.dsh/` off limits, rejects home-relative `~` paths and disables the tools if the project root cannot be determined. The prompt telling the auditor not to modify files is a redundant instruction, not the boundary. If DSH cannot mount the preset, acceptance fails instead of falling back to the parent agent's tools.
 
 ## MVP limitations
 
@@ -61,7 +65,7 @@ Skill: `requirement-guardian` is loaded through `@deepseek-ai/dsh-skill-filesyst
 - One manifest per project root (the nearest ancestor with `.git`, else the working directory).
 - The tab is read-only: statuses change through the agent, not the UI.
 - The tab needs DSH to resolve the session's directory (or a prior `guardian_*` call in that session); otherwise it shows "No manifest yet" for that session.
-- Not tested against a live model session in this release (see `docs/install-check.md`).
+- Not tested against a live model session in this release (see `docs/install-check.md`). The auditor preset and guard are covered by unit tests and checked against DSH 0.2.2-rc.1 sources, not yet in a booted DSH.
 
 ## Publishing
 

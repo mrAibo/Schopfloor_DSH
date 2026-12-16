@@ -2,6 +2,38 @@
     - id: guardian
       name: 'dsh-requirement-guardian'
       config: {}
+    - id: preset-guardian-auditor
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: guardian-auditor
+        name: Guardian auditor
+        description: Read-only blind acceptance reviewer for dsh-requirement-guardian
+        order: 90
+        plugins:
+          - id: guardian-auditor-persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |
+                You are an independent acceptance reviewer. Inspect the project files and check each requirement against what is really there.
+                Reply with a list of mismatches: for each, quote the requirement and say what is missing or wrong.
+                If everything matches, reply exactly: "No mismatches".
+              complete: true
+              includeRuntimeContext: false
+          - id: guardian-auditor-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              read: true
+              readImage: false
+              write: false
+              edit: false
+              applyPatch: false
+          - id: guardian-auditor-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: guardian-auditor-guard
+            name: 'dsh-requirement-guardian/auditor'
+            config: {}
     - id: guardian-skill-filesystem
       name: '@deepseek-ai/dsh-skill-filesystem'
       config:
