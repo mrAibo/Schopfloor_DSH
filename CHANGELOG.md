@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- The "Guardian" tab is now bound to the current DSH session (`sessionId` from the slot's standard props) instead of an in-memory last project: the session→project mapping is learned when a `guardian_*` tool runs, and a session with no known project shows "No manifest yet" instead of another project's manifest. The no-session request keeps the old fallback.
+- Cancelling a requirement validates it without writing state before the confirmation dialog; an unknown requirement or a missing manifest returns an error cleanly.
+- `guardian_add_task` racing `guardian_init` with `replace` no longer leaves an unhandled subagent result or a misleading `UNKNOWN_TASK`: the started subagent's result is consumed and ignored, and the replacement message says so.
+- Windows: saving `.dsh/guardian-state.json` retries the atomic rename on `EPERM` / `EACCES` / `EBUSY`.
+- Packaging and CI: `docs/` is included in the npm package, `npm run check` also checks `client.js` syntax (`npm run check:client`), CI verifies package contents with `npm pack --dry-run`, and README / AGENTS.md / install-check were updated.
+
 ## 0.1.0 — 2026-12-16
 
 First release.

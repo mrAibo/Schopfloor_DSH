@@ -67,10 +67,26 @@ export async function launchTask(
 ): Promise<Task> {
   const task = await guardian.addTask(root, input)
   const state = await guardian.status(root)
-  const reqs = (state?.requirements ?? []).filter((r) => task.requirementIds.includes(r.id))
+  if (!state || !state.tasks.some((t) => t.id === task.id && t.createdAt === task.createdAt))
+    throw new Error(`Task ${task.id} was replaced before its subagent started; nothing was launched.`)
+  const reqs = state.requirements.filter((r) => task.requirementIds.includes(r.id))
+  let handle: RunHandle | undefined
   try {
-    const handle = await runner.run(task, buildTaskPrompt(task, reqs), exec)
-    const withChild = await guardian.updateTask(root, task.id, { childId: handle.childId }, { createdAt: task.createdAt })
+    handle = await runner.run(task, buildTaskPrompt(task, reqs), exec)
+    // Attach a handler immediately: the subagent is already live even if linking its childId fails.
+    void handle.result.catch(() => undefined)
+    let withChild: Task
+    try {
+      withChild = await guardian.updateTask(root, task.id, { childId: handle.childId }, { createdAt: task.createdAt })
+    } catch (e) {
+      if ((e as { code?: string }).code === 'UNKNOWN_TASK') {
+        throw new Error(
+          `Task ${task.id} started subagent ${handle.childId}, but the manifest was replaced before the task could be recorded. Its result will be ignored.`,
+          { cause: e },
+        )
+      }
+      throw e
+    }
     const mine = { childId: handle.childId } // поздний результат старого субагента не должен попасть в новую T01 после replace
     handle.result
       .then((r) => guardian.updateTask(root, task.id, r.ok ? { status: 'done', summary: shorten(r.text) } : { status: 'failed', error: r.error, summary: shorten(r.text) }, mine))
@@ -78,7 +94,8 @@ export async function launchTask(
       .catch(() => undefined) // shortcut: если и запись не удалась, задачу подберёт guardian_resume.
     return withChild
   } catch (e) {
-    await guardian.updateTask(root, task.id, { status: 'failed', error: (e as Error).message }, { createdAt: task.createdAt })
+    // Best effort only: after a replace this update also fails; the original error must win.
+    await guardian.updateTask(root, task.id, { status: 'failed', error: e instanceof Error ? e.message : String(e) }, { createdAt: task.createdAt }).catch(() => undefined)
     throw e
   }
 }

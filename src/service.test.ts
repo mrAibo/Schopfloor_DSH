@@ -143,3 +143,48 @@ test('late result of a subagent from a replaced manifest is dropped, not applied
   t = (await g.status(root))!.tasks[0]!
   assert.deepEqual([t.status, t.summary], ['done', 'fresh result'])
 })
+
+test('replace during runner.run does not mask the error or leave the subagent result unhandled', async () => {
+  const g = new RequirementGuardian(), root = await tmp()
+  await g.init(root, '1. A')
+  let rejectChild!: (error: Error) => void
+  const runner: TaskRunner = {
+    async run() {
+      await g.init(root, '1. B', { replace: true })
+      return { childId: 'orphan-1', result: new Promise<RunResult>((_, reject) => { rejectChild = reject }) }
+    },
+    async audit() { throw new Error('unused') },
+  }
+  await assert.rejects(
+    launchTask(g, runner, root, { title: 'old', description: 'd', requirementIds: ['R01'] }, exec),
+    (e: Error) => {
+      assert.match(e.message, /manifest was replaced/)
+      assert.equal((e as { cause?: { code?: string } }).cause?.code, 'UNKNOWN_TASK')
+      return true
+    },
+  )
+  rejectChild(new Error('orphan failed'))
+  await settle()
+  const s = (await g.status(root))!
+  assert.deepEqual(s.tasks, [])
+  assert.equal(s.requirements[0]?.text, 'B')
+})
+
+test('runner.run error survives a replace that happens while the subagent is starting', async () => {
+  const g = new RequirementGuardian(), root = await tmp()
+  await g.init(root, '1. A')
+  const runner: TaskRunner = {
+    async run() {
+      await g.init(root, '1. B', { replace: true })
+      throw new Error('spawn failed')
+    },
+    async audit() { throw new Error('unused') },
+  }
+  await assert.rejects(
+    launchTask(g, runner, root, { title: 'old', description: 'd', requirementIds: ['R01'] }, exec),
+    (e: Error) => e.message === 'spawn failed',
+  )
+  const s = (await g.status(root))!
+  assert.deepEqual(s.tasks, [])
+  assert.equal(s.requirements[0]?.text, 'B')
+})

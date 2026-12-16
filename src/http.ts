@@ -14,7 +14,8 @@ export function createStateHandler(guardian: RequirementGuardian) {
     if (req.method !== 'GET') return send(res, 405, { ok: false, error: { code: 'method-error', message: 'GET only' } })
     try {
       const session = new URL(req.url ?? '/', 'http://dsh.internal').searchParams.get('session')
-      const root = (session ? guardian.rootForSession(session) : undefined) ?? guardian.lastRoot()
+      // An explicit session must never fall back to another project's root.
+      const root = session === null ? guardian.lastRoot() : guardian.rootForSession(session)
       const state = root ? ((await guardian.status(root)) ?? null) : null
       send(res, 200, { ok: true, value: { root: root ?? null, state } })
     } catch (e) {

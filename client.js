@@ -23,10 +23,9 @@ window.__ModuleLoader__.load({
     }
 
     function Panel(props) {
-      const { locale, tabInfo } = props
+      const { locale, session } = props
       const [snap, setSnap] = React.useState({ revision: -1, state: undefined, error: false })
       const [, bump] = React.useReducer((n) => n + 1, 0)
-      const session = tabInfo && tabInfo.tab && tabInfo.tab.sessionId
 
       React.useEffect(() => {
         let stop = false
@@ -95,7 +94,7 @@ window.__ModuleLoader__.load({
         })
         ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register(
           { name: 'sidebar.right.pane.tab', key: TAB_ID },
-          (p) => h(Panel, { locale, tabInfo: p && p.useTabInfo ? p.useTabInfo() : undefined })))
+          (p) => h(Panel, { locale, session: p && p.sessionId })))
       },
     }
   },

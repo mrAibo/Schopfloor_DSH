@@ -7,9 +7,10 @@
 
 ```
 npm ci
-npm run check                                   # tsc в lib/ + node --test (26 тестов)
+npm run check                                   # tsc в lib/ + проверка синтаксиса client.js + node --test
+npm run check:client                            # только синтаксис client.js (node --check)
 node --test lib/store.test.js                   # один файл — после npm run build
-npm pack --dry-run                              # состав пакета (18 файлов)
+npm pack --dry-run                              # состав пакета (включая docs/)
 dsh plugin --profile <имя> add <файл.tgz>       # установка в профиль DSH
 dsh --profile <имя> --dump-config               # слой плагина виден в конфиге
 ```
@@ -26,7 +27,11 @@ dsh --profile <имя> --dump-config               # слой плагина в�
 ## Подводные камни
 
 - `lib/` — результат сборки, тесты гоняются по нему: перед `node --test` нужен `npm run build`.
+- `client.js` не проходит через `tsc`: его синтаксис проверяет `npm run check:client` (`node --check`), и он же входит в `npm run check` и CI.
+- `docs/` входит в npm-пакет (чтобы ссылка из README на `docs/install-check.md` работала в тарболе); состав пакета проверяется через `npm pack --dry-run`, в том числе в CI.
 - Вживую плагин не запустить без ключа DeepSeek: вкладка, `guardian_add_task`, `guardian_blind_accept` и диалог отмены проверены только юнит-тестами и моками.
+- Вкладка привязана к текущей сессии DSH (`sessionId` из standard-пропа слота); привязка сессия→проект изучается при вызове `guardian_*`. После рестарта DSH или в новой сессии до первого вызова инструмента вкладка показывает «No manifest yet», а не чужой проект.
+- В Windows-песочнице DSH `npm run check` может падать на `spawn EPERM` в `node --test` — это ограничение песочницы, а не кода; там запускайте собранные тесты напрямую: `node lib/<name>.test.js`.
 - `guardian_init` с `replace` архивирует старый манифест в `.dsh/guardian-archive/`; номера задач после него идут с T01, поздний результат старого субагента отбрасывается по childId.
 - Статусы требований ставит только модель (`guardian_update_requirement`); задача и слепая приёмка их не меняют. Отмена требует диалога через `userQuestions`.
 - Промпт аудитора не должен содержать слов «task/status» — это проверяет тест.

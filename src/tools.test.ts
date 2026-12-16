@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp } from 'node:fs/promises'
+import { mkdtemp, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { PluginCtx, ToolDefinition, UserQuestionsLike } from './dsh.js'
@@ -49,6 +49,34 @@ test('cancelled without user-questions service is refused; other statuses need n
   assert.equal((await g.status(root))!.requirements[0]?.status, 'open')
   assert.equal((await decideRequirementStatus(g, root, { id: 'R01', status: 'done' }, undefined, exec)).changed, true)
   await assert.rejects(decideRequirementStatus(g, root, { id: 'R77', status: 'done' }, undefined, exec), { code: 'UNKNOWN_REQUIREMENT' })
+})
+
+test('cancelled unknown requirement rejects without writing or opening a dialog', async () => {
+  const { g, root } = await setup()
+  const path = join(root, '.dsh', 'guardian-state.json')
+  const before = await readFile(path, 'utf8')
+  let writes = 0
+  const original = g.setRequirementStatus.bind(g)
+  g.setRequirementStatus = (rootArg, id, status, note) => {
+    writes += 1
+    return original(rootArg, id, status, note)
+  }
+  let asked = false
+  const ask: UserQuestionsLike = { async ask() { asked = true; throw new Error('must not ask about an unknown requirement') } }
+  await assert.rejects(decideRequirementStatus(g, root, { id: 'R99', status: 'cancelled' }, ask, exec), { code: 'UNKNOWN_REQUIREMENT' })
+  assert.equal(writes, 0)
+  assert.equal(asked, false)
+  assert.equal(await readFile(path, 'utf8'), before)
+})
+
+test('cancelled without a manifest rejects NO_MANIFEST without writing or opening a dialog', async () => {
+  const g = new RequirementGuardian()
+  const root = await mkdtemp(join(tmpdir(), 'guardian-tools-'))
+  let asked = false
+  const ask: UserQuestionsLike = { async ask() { asked = true; throw new Error('must not ask without a manifest') } }
+  await assert.rejects(decideRequirementStatus(g, root, { id: 'R01', status: 'cancelled' }, ask, exec), { code: 'NO_MANIFEST' })
+  assert.equal(asked, false)
+  await assert.rejects(readFile(join(root, '.dsh', 'guardian-state.json'), 'utf8'), { code: 'ENOENT' })
 })
 
 test('apply registers all seven tools and provides ctx.requirementGuardian', () => {

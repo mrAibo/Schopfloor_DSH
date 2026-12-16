@@ -12,13 +12,13 @@ DSH 0.2.2-rc.1, Node on Windows 11. Nothing here was invented; unverified items 
 
 ## 2. `npm pack` and install in an empty project
 
-- `npm pack` → `dsh-requirement-guardian-0.1.0.tgz`, 18 files: `client.js`, `cordis.patch.yml`, `icon.svg`, `package.json`, `lib/*.js` (no `*.test.js`, no `src/`), `skills/requirement-guardian/SKILL.md`, `README.md`, `CHANGELOG.md`, `LICENSE`.
+- `npm pack` → `dsh-requirement-guardian-0.1.0.tgz`: `client.js`, `cordis.patch.yml`, `icon.svg`, `package.json`, `lib/*.js` (no `*.test.js`, no `src/`), `skills/requirement-guardian/SKILL.md`, `docs/`, `README.md`, `CHANGELOG.md`, `LICENSE`. The exact file list is checked by `npm pack --dry-run` (also run in CI); it changes with the package, so no fixed count is kept here.
 - In an empty temp project outside the repo: `npm install <tgz>` → ok, 0 vulnerabilities. `import('dsh-requirement-guardian')` → exports `apply`, `inject`, `name`.
 - Not done: `npm install dsh-requirement-guardian` from the registry (not published).
 
 ## 3. Not verified
 
-- The seven tools visible to a running agent; the "Guardian" tab in the right sidebar in a browser; the Skill listed for the agent; `guardian_init` writing `.dsh/guardian-state.json` in a live session; state seen again by `guardian_status` after a DSH restart. All need a booted DSH, which needs a DeepSeek account login. Covered only by the unit tests (`npm run check`, 24 passing), which use fakes instead of DSH.
+- The seven tools visible to a running agent; the "Guardian" tab in the right sidebar in a browser; the Skill listed for the agent; `guardian_init` writing `.dsh/guardian-state.json` in a live session; state seen again by `guardian_status` after a DSH restart. All need a booted DSH, which needs a DeepSeek account login. Covered only by the unit tests (`npm run check`: all tests pass; current count is in its output), which use fakes instead of DSH.
 - A real model run of task subagents and blind acceptance.
 - `dsh plugin add` of the `.tgz` itself (only the link install was run).
 - The catalog entry's field names against the real `awesome-dsh-plugin` schema (not read; no network step was made).

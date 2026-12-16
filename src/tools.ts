@@ -2,7 +2,7 @@ import type { PluginCtx, ToolDefinition, ToolExec, UserQuestionsLike } from './d
 import { launchTask, runBlindAcceptance, type TaskRunner } from './orchestrator.js'
 import type { RequirementGuardian } from './service.js'
 import { findProjectRoot } from './store.js'
-import { REQUIREMENT_STATUSES, type GuardianState, type RequirementStatus } from './types.js'
+import { GuardianError, REQUIREMENT_STATUSES, type GuardianState, type RequirementStatus } from './types.js'
 
 export function formatStatus(state: GuardianState): string {
   const done = state.requirements.filter((r) => r.status === 'done').length
@@ -33,11 +33,12 @@ export async function decideRequirementStatus(
   if (args.status === 'cancelled') {
     if (!ask) return { changed: false, message: 'Cancelling a requirement needs the user to confirm in a dialog, but the user-questions service is unavailable. Status unchanged.' }
     const state = await guardian.status(root)
-    const req = state?.requirements.find((r) => r.id === args.id)
-    if (!req) await guardian.setRequirementStatus(root, args.id, 'cancelled') // бросает NO_MANIFEST/UNKNOWN_REQUIREMENT
+    if (!state) throw new GuardianError('NO_MANIFEST', 'No manifest yet. Call guardian_init first.')
+    const req = state.requirements.find((r) => r.id === args.id)
+    if (!req) throw new GuardianError('UNKNOWN_REQUIREMENT', `Unknown requirement ID: ${args.id}.`)
     const reply = await ask.ask({
       questions: [{
-        id: 'cancel', question: `Cancel requirement ${args.id}?`, detail: req?.text,
+        id: 'cancel', question: `Cancel requirement ${args.id}?`, detail: req.text,
         options: [{ label: 'Yes' }, { label: 'No' }],
         intent: { kind: 'approval', approve: 'Yes', reject: 'No' },
       }],
