@@ -39,18 +39,22 @@ export function createStateHandler(guardian: RequirementGuardian, resolveSession
 function sessionRootResolver(ctx: PluginCtx): SessionRootResolver {
   return async (sessionId) => {
     const agents = ctx.get('agents') as Partial<AgentsLike> | undefined
-    const agent = agents && typeof agents.get === 'function' ? agents.get(sessionId) : undefined
-    if (agent?.session) {
+    if (agents && typeof agents.get === 'function') {
       try {
-        return findProjectRoot(ctx.workingDirectory.get(agent.session))
+        const agent = agents.get(sessionId)
+        if (agent?.session) return findProjectRoot(ctx.workingDirectory.get(agent.session))
       } catch {
-        // Устаревшая запись живого агента не должна мешать поиску сохранённой сессии.
+        // Неизвестный живой агент или устаревшая запись не должны мешать поиску сохранённой сессии.
       }
     }
     const workspaceFiles = ctx.get('workspaceFiles') as Partial<WorkspaceFilesLike> | undefined
     if (workspaceFiles && typeof workspaceFiles.scopeOf === 'function') {
-      const scope = await workspaceFiles.scopeOf(sessionId)
-      if (scope && scope.workspaceRoot) return findProjectRoot(scope.workspaceRoot)
+      try {
+        const scope = await workspaceFiles.scopeOf(sessionId)
+        if (scope && scope.workspaceRoot) return findProjectRoot(scope.workspaceRoot)
+      } catch {
+        // Неизвестная сессия или сбой поиска — это отсутствие scope, а не HTTP 500.
+      }
     }
     return undefined
   }

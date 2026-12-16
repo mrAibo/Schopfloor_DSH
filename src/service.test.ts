@@ -91,6 +91,22 @@ test('runner completion marks task done/failed and never touches requirement sta
   assert.equal(s.requirements[1]?.status, 'in-progress')
 })
 
+test('runner.run failure marks the task failed and leaves its requirements open', async () => {
+  const g = new RequirementGuardian(), root = await tmp()
+  await g.init(root, '1. A\n2. B')
+  const runner: TaskRunner = {
+    async run() { throw new Error('spawn failed') },
+    async audit() { throw new Error('unused') },
+  }
+  await assert.rejects(
+    launchTask(g, runner, root, { title: 't', description: 'd', requirementIds: ['R01'] }, exec),
+    (e: Error) => e.message === 'spawn failed',
+  )
+  const s = (await g.status(root))!
+  assert.deepEqual([s.tasks[0]?.status, s.tasks[0]?.error], ['failed', 'spawn failed'])
+  assert.deepEqual(s.requirements.map((r) => r.status), ['open', 'open'])
+})
+
 test('blind acceptance stores the report and leaves requirement statuses alone', async () => {
   const g = new RequirementGuardian(), root = await tmp()
   await g.init(root, '1. A')

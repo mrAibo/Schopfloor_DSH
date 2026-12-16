@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `guardian_add_task` moves its open requirements to `in-progress` only after the subagent has started. If `runner.run` fails to start it, the task is marked `failed` and the requirements stay `open`.
+- The state endpoint treats a throwing `workspaceFiles.scopeOf` lookup (for example, an unknown session) as an unresolved session and returns an empty state instead of HTTP 500.
 - The "Guardian" tab is now bound to the current DSH session (`sessionId` from the slot's standard props). The server resolves the session's project through DSH: a live agent via `agents.get(sessionId)` + `workingDirectory.get(agent.session)`, and a stored session via `workspaceFiles.scopeOf(sessionId)`. If DSH cannot resolve it, the plugin uses the session→project mapping learned when a `guardian_*` tool runs. An explicit session with no known project shows "No manifest yet" instead of another project's manifest; the no-session request keeps the old last-project fallback.
 - Cancelling a requirement validates it without writing state before the confirmation dialog; an unknown requirement or a missing manifest returns an error cleanly.
 - `guardian_add_task` racing `guardian_init` with `replace` no longer leaves an unhandled subagent result or a misleading `UNKNOWN_TASK`: the started subagent's result is consumed and ignored, and the replacement message says so.

@@ -60,12 +60,15 @@ export function createSpawnRunner(subagents: SubagentsLike): TaskRunner {
   }
 }
 
-/** Создаёт задачу, запускает субагента, по завершении ставит `done`/`failed`. Статусы требований не трогает (G06). */
+/**
+ * Создаёт задачу, запускает субагента и только после успешного старта переводит её `open`-требования
+ * в `in-progress`. По завершении ставит задаче `done`/`failed`, статусы требований не меняет (G06).
+ */
 export async function launchTask(
   guardian: RequirementGuardian, runner: TaskRunner, root: string,
   input: { title: string; description: string; requirementIds: string[] }, exec: ToolExec,
 ): Promise<Task> {
-  const task = await guardian.addTask(root, input)
+  const task = await guardian.addTask(root, input, { markRequirements: false })
   const state = await guardian.status(root)
   if (!state || !state.tasks.some((t) => t.id === task.id && t.createdAt === task.createdAt))
     throw new Error(`Task ${task.id} was replaced before its subagent started; nothing was launched.`)
@@ -77,7 +80,7 @@ export async function launchTask(
     void handle.result.catch(() => undefined)
     let withChild: Task
     try {
-      withChild = await guardian.updateTask(root, task.id, { childId: handle.childId }, { createdAt: task.createdAt })
+      withChild = await guardian.startTask(root, task.id, handle.childId, { createdAt: task.createdAt })
     } catch (e) {
       if ((e as { code?: string }).code === 'UNKNOWN_TASK') {
         throw new Error(
@@ -95,6 +98,7 @@ export async function launchTask(
     return withChild
   } catch (e) {
     // Best effort only: after a replace this update also fails; the original error must win.
+    // The launch never succeeded, so this task did not move any requirement to in-progress.
     await guardian.updateTask(root, task.id, { status: 'failed', error: e instanceof Error ? e.message : String(e) }, { createdAt: task.createdAt }).catch(() => undefined)
     throw e
   }

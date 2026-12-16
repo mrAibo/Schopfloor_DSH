@@ -106,8 +106,12 @@ export class RequirementGuardian {
     })
   }
 
-  /** Новая задача `running`; её `open`-требования → `in-progress` (остальные статусы не трогаем). */
-  addTask(root: string, input: { title: string; description: string; requirementIds: string[] }): Promise<Task> {
+  /**
+   * Новая задача `running`; её `open`-требования → `in-progress` (остальные статусы не трогаем).
+   * `launchTask` передаёт `markRequirements: false`: статус меняется только после успешного старта
+   * субагента (`startTask`), чтобы сорвавшийся `runner.run` не оставлял требования `in-progress`.
+   */
+  addTask(root: string, input: { title: string; description: string; requirementIds: string[] }, opts: { markRequirements?: boolean } = {}): Promise<Task> {
     return this.mutate(root, (state) => {
       checkGates(state, { type: 'addTask', requirementIds: input.requirementIds })
       const at = now()
@@ -115,8 +119,26 @@ export class RequirementGuardian {
         id: formatId('T', nextNumber(state.tasks.map((t) => t.id))), title: input.title, description: input.description,
         requirementIds: [...new Set(input.requirementIds)], status: 'running', createdAt: at, updatedAt: at,
       }
-      for (const r of state.requirements) if (task.requirementIds.includes(r.id) && r.status === 'open') { r.status = 'in-progress'; r.updatedAt = at }
+      if (opts.markRequirements !== false) {
+        for (const r of state.requirements) if (task.requirementIds.includes(r.id) && r.status === 'open') { r.status = 'in-progress'; r.updatedAt = at }
+      }
       state.tasks.push(task)
+      return { ...task }
+    })
+  }
+
+  /** Запуск субагента удался: сохраняет `childId` и переводит `open`-требования задачи в `in-progress`. */
+  startTask(root: string, id: string, childId: string, expect: Partial<Pick<Task, 'createdAt'>> = {}): Promise<Task> {
+    return this.mutate(root, (state) => {
+      const task = state.tasks.find((t) => t.id === id)
+      if (!task) throw new GuardianError('UNKNOWN_TASK', `Unknown task ID: ${id}.`)
+      if (expect.createdAt !== undefined && task.createdAt !== expect.createdAt)
+        throw new GuardianError('UNKNOWN_TASK', `Task ${id} belongs to a replaced manifest; update dropped.`)
+      const at = now()
+      task.childId = childId
+      task.updatedAt = at
+      for (const r of state.requirements)
+        if (task.requirementIds.includes(r.id) && r.status === 'open') { r.status = 'in-progress'; r.updatedAt = at }
       return { ...task }
     })
   }

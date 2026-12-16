@@ -154,3 +154,29 @@ test('state endpoint resolves a stored session through workspaceFiles.scopeOf af
   assert.equal(missing.body.value.state, null)
   assert.deepEqual(scopes, ['stored', 'missing'])
 })
+
+test('state endpoint treats a throwing workspaceFiles.scopeOf as an unresolved session', async () => {
+  const guardian = new RequirementGuardian()
+  let handler: ReturnType<typeof createStateHandler> | undefined
+  const ctx = {
+    webServer: { register: (route: { handler: ReturnType<typeof createStateHandler> }) => (handler = route.handler, () => {}) },
+    effect: (fn: () => unknown) => fn(),
+    workingDirectory: { get: () => { throw new Error('no live agent expected') } },
+    get: (name: string) => {
+      if (name === 'agents') return { get: () => undefined }
+      if (name === 'workspaceFiles') return {
+        scopeOf: async (sessionId: string) => {
+          throw new Error(`unknown session: ${sessionId}`)
+        },
+      }
+      return undefined
+    },
+  } as unknown as PluginCtx
+  registerHttp(ctx, guardian)
+
+  const missing = await call(handler!, '/guardian/api/state?session=unknown')
+  assert.equal(missing.status, 200)
+  assert.equal(missing.body.ok, true)
+  assert.equal(missing.body.value.root, null)
+  assert.equal(missing.body.value.state, null)
+})
