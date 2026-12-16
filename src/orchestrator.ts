@@ -1,4 +1,5 @@
-import type { SubagentsLike, ToolExec } from './dsh.js'
+import type { AgentOptions, SubagentsLike, ToolExec } from './dsh.js'
+import type { RoleModels } from './config.js'
 import type { RequirementGuardian } from './service.js'
 import type { Requirement, Task } from './types.js'
 import { AUDITOR_PRESET } from './auditor.js'
@@ -42,12 +43,33 @@ export function buildAuditPrompt(sourceText: string, projectRoot: string): strin
   ].join('\n')
 }
 
-export function createSpawnRunner(subagents: SubagentsLike): TaskRunner {
-  const start = async (label: string, prompt: string, exec: ToolExec, delivery: 'parent' | 'caller', agentPreset?: string): Promise<RunHandle> => {
+export function createSpawnRunner(
+  subagents: SubagentsLike,
+  models: RoleModels = {},
+  log?: (message: string) => void,
+): TaskRunner {
+  const start = async (
+    role: 'task' | 'auditor',
+    label: string,
+    prompt: string,
+    exec: ToolExec,
+    delivery: 'parent' | 'caller',
+    agentPreset?: string,
+    agentOptions?: AgentOptions,
+  ): Promise<RunHandle> => {
     if (!exec.agent) throw new Error('Starting a subagent requires a calling agent.')
+    if (agentOptions) {
+      const route = [agentOptions.provider, agentOptions.model].filter(Boolean).join('/') || 'DSH default'
+      log?.(`dsh-requirement-guardian: ${role} subagent model: ${route}`)
+    }
     const act = await subagents.startActivation({
       provider: 'spawn', label, signal: exec.signal, delivery,
-      request: { prompt: [{ type: 'text', text: prompt }], parent: exec.agent, ...(agentPreset ? { agentPreset } : {}) },
+      request: {
+        prompt: [{ type: 'text', text: prompt }],
+        parent: exec.agent,
+        ...(agentPreset ? { agentPreset } : {}),
+        ...(agentOptions ? { agentOptions } : {}),
+      },
     })
     const result = act.result.then((r): RunResult => {
       const text = r.output.filter((b) => b.type === 'text').map((b) => b.text ?? '').join('\n').trim()
@@ -56,8 +78,8 @@ export function createSpawnRunner(subagents: SubagentsLike): TaskRunner {
     return { childId: act.childId, result }
   }
   return {
-    run: (task, prompt, exec) => start(`${task.id} ${task.title}`, prompt, exec, 'parent'),
-    audit: (prompt, exec) => start('Blind acceptance', prompt, exec, 'caller', AUDITOR_PRESET),
+    run: (task, prompt, exec) => start('task', `${task.id} ${task.title}`, prompt, exec, 'parent', undefined, models.task),
+    audit: (prompt, exec) => start('auditor', 'Blind acceptance', prompt, exec, 'caller', AUDITOR_PRESET, models.auditor),
   }
 }
 

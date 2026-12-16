@@ -15,7 +15,7 @@ A DeepSeek Harness (DSH) plugin that keeps every requirement from getting lost: 
 
 ## Installation
 
-The plugin needs a profile with the web UI (it uses the `webServer` service). Requires DSH >= 0.2.2-rc.1 and Node ^22.19 or >=24.
+The plugin needs a profile with the web UI (it uses the `webServer` service). Requires DSH >= 0.2.2-rc.1 and Node ^22.19 or >=24; older DSH versions cannot install or enable the plugin (its manifest declares `engines.dsh >= 0.2.2-rc.1`, and the `guardian-auditor` preset and `agentOptions` support require that version).
 
 From npm (after it is published):
 
@@ -56,7 +56,26 @@ Skill: `requirement-guardian` is loaded through `@deepseek-ai/dsh-skill-filesyst
 
 ### Auditor permissions
 
-Blind acceptance runs under the `guardian-auditor` agent preset declared in `cordis.patch.yml`. Its tool surface is limited to `read`, `glob` and `grep`; a fail-closed tool guard (`src/auditor.ts`, loaded as `dsh-requirement-guardian/auditor`) also keeps every path inside the project root, makes `.dsh/` off limits, rejects home-relative `~` paths and disables the tools if the project root cannot be determined. The prompt telling the auditor not to modify files is a redundant instruction, not the boundary. If DSH cannot mount the preset, acceptance fails instead of falling back to the parent agent's tools.
+Blind acceptance runs under the `guardian-auditor` agent preset declared in `cordis.patch.yml`. Its tool surface is limited to `read`, `glob` and `grep`; a fail-closed tool guard (`src/auditor.ts`, loaded as `dsh-requirement-guardian/auditor`) also keeps every path inside the project root, makes `.dsh/` off limits, rejects home-relative `~` paths and disables the tools if the project root cannot be determined. The guard only restricts an agent whose live preset (or, as a fallback, recorded session preset) is `guardian-auditor`; other agents keep their tools. The prompt telling the auditor not to modify files is a redundant instruction, not the boundary. If DSH cannot mount the preset, acceptance fails instead of falling back to the parent agent's tools.
+
+### Selecting models per role
+
+Task subagents and the acceptance auditor use the DSH default model unless you configure a route for them in the plugin config. The options are passed to DSH as `agentOptions` when the subagent starts; `provider` and `model` select the route, and `reasoningEffort` and `maxTokens` are optional. For example, in the profile's `cordis.patch.yml`:
+
+```yaml
+- id: guardian
+  name: dsh-requirement-guardian
+  config:
+    models:
+      task:
+        provider: our-free-model
+        model: mimo-v2.6-flash-free
+      auditor:
+        provider: our-free-model
+        model: deepseek-v4.1-flash-free
+```
+
+Unknown roles, unknown fields and empty values are rejected when the plugin activates. The chosen route is written to the DSH log for each subagent start. If no route is configured for a role, DSH chooses its default; if the provider does not support a requested option, the subagent start fails with the provider's error.
 
 ## MVP limitations
 
@@ -65,7 +84,7 @@ Blind acceptance runs under the `guardian-auditor` agent preset declared in `cor
 - One manifest per project root (the nearest ancestor with `.git`, else the working directory).
 - The tab is read-only: statuses change through the agent, not the UI.
 - The tab needs DSH to resolve the session's directory (or a prior `guardian_*` call in that session); otherwise it shows "No manifest yet" for that session.
-- Not tested against a live model session in this release (see `docs/install-check.md`). The auditor preset and guard are covered by unit tests and checked against DSH 0.2.2-rc.1 sources, not yet in a booted DSH.
+- Live-checked in a headless DSH 0.2.2-rc.1 profile (see `docs/install-check.md`): `guardian_init`, `guardian_blind_accept`, the `guardian-auditor` preset and its guard were exercised with a real model, and the auditor's `write` and `guardian_update_requirement` calls were rejected by the guard. The sidebar tab, task subagents, the cancel dialog, Skill loading, restart state and distinct per-role model routes are still covered by unit tests and mocks only.
 
 ## Publishing
 

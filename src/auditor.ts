@@ -1,6 +1,6 @@
 import { realpathSync } from 'node:fs'
 import { isAbsolute, relative, resolve, sep } from 'node:path'
-import type { SessionLike } from './dsh.js'
+import type { AgentLike, AgentPresetsLike, SessionLike } from './dsh.js'
 import { findProjectRoot } from './store.js'
 
 /** Agent preset used only for the blind acceptance auditor. */
@@ -11,7 +11,7 @@ export const AUDITOR_TOOLS = ['read', 'glob', 'grep'] as const
 export interface AuditToolExec {
   name: string
   arguments?: unknown
-  agent?: { session: SessionLike }
+  agent?: AgentLike
 }
 
 export interface AuditDirs {
@@ -22,6 +22,7 @@ export interface AuditDirs {
 export interface AuditorGuardCtx {
   tools: { guard(guard: (exec: AuditToolExec) => string | undefined): () => void }
   workingDirectory: { get(session: SessionLike): string }
+  agentPresets: AgentPresetsLike
   effect(fn: () => (() => void) | void, label?: string): unknown
 }
 
@@ -108,7 +109,34 @@ export function checkAuditorTool(exec: AuditToolExec, dirs: AuditDirs | undefine
   return checkPath(path, dirs, false)
 }
 
-export const inject = ['tools', 'workingDirectory']
+/** The caller's live preset is authoritative; a recorded session preset is the fallback. */
+export function agentPresetOf(exec: AuditToolExec, presets: AgentPresetsLike | undefined): string | undefined {
+  const agent = exec.agent
+  if (!agent || !presets) return undefined
+  if (agent.ctx !== undefined && typeof presets.composedPreset === 'function') {
+    try {
+      const live = presets.composedPreset(agent.ctx)
+      if (typeof live === 'string' && live !== '') return live
+    } catch {
+      // Fall through to the recorded preset; unknown identity must not block other agents.
+    }
+  }
+  if (typeof presets.presetForSession === 'function') {
+    try {
+      const recorded = presets.presetForSession(agent.session)
+      if (typeof recorded === 'string' && recorded !== '') return recorded
+    } catch {
+      // Unknown identity is not positively the auditor.
+    }
+  }
+  return undefined
+}
+
+export function isAuditorExec(exec: AuditToolExec, presets: AgentPresetsLike | undefined): boolean {
+  return agentPresetOf(exec, presets) === AUDITOR_PRESET
+}
+
+export const inject = ['tools', 'workingDirectory', 'agentPresets']
 
 export function apply(ctx: AuditorGuardCtx): void {
   const dirsFor = (exec: AuditToolExec): AuditDirs | undefined => {
@@ -121,7 +149,9 @@ export function apply(ctx: AuditorGuardCtx): void {
     }
   }
   ctx.effect(
-    () => ctx.tools.guard((exec) => checkAuditorTool(exec, dirsFor(exec))),
+    () => ctx.tools.guard((exec) =>
+      isAuditorExec(exec, ctx.agentPresets) ? checkAuditorTool(exec, dirsFor(exec)) : undefined,
+    ),
     'dsh-requirement-guardian: auditor rights guard',
   )
 }

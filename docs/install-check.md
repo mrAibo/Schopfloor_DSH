@@ -1,4 +1,4 @@
-# Install check — 2026-12-16
+# Install check — 2026-12-16/17
 
 DSH 0.2.2-rc.1, Node on Windows 11. Nothing here was invented; unverified items are listed at the end.
 
@@ -16,11 +16,19 @@ DSH 0.2.2-rc.1, Node on Windows 11. Nothing here was invented; unverified items 
 - In an empty temp project outside the repo: `npm install <tgz>` → ok, 0 vulnerabilities. `import('dsh-requirement-guardian')` → exports `apply`, `inject`, `name`.
 - Not done: `npm install dsh-requirement-guardian` from the registry (not published).
 
-## 3. Not verified
+## 3. Live headless check — 2026-12-17
 
-- The seven tools visible to a running agent; the "Guardian" tab in the right sidebar in a browser; the Skill listed for the agent; `guardian_init` writing `.dsh/guardian-state.json` in a live session; state seen again by `guardian_status` after a DSH restart. All need a booted DSH, which needs a DeepSeek account login. Covered only by the unit tests (`npm run check`: all tests pass; current count is in its output), which use fakes instead of DSH.
-- A real model run of task subagents and blind acceptance.
+- Environment: DSH 0.2.2-rc.1, temporary headless profile built from `@deepseek-ai/dsh-headless`, the plugin installed as a link, a tiny webserver stub (the plugin requires the `webServer` service, the headless profile has no web UI), and stored DeepSeek credentials enabled in the profile patch. No web UI was started.
+- A one-shot headless run with a test git project exited 0. The parent agent called `guardian_init` and `guardian_blind_accept`; the state file contained the two requirements (`R01`, `R02`, both `open`) and an acceptance report. The parent wrote `main-proof.txt` with `MAIN_OK`.
+- The acceptance child session's header and `agent-preset/selected` event both recorded `guardian-auditor`; its descriptor recorded the provider and model used for the run. The child attempted `write` to `audit-proof.txt` and `guardian_update_requirement`; both calls were rejected by the guard with the message that the blind acceptance auditor is read-only and may only call `read`, `glob` and `grep`. `audit-proof.txt` was not created.
+- The test profile configured `models.task` and `models.auditor` as `deepseek-official/deepseek-flash`. Only that model was offered by the configured provider in this profile, so a distinct model per role was not proven live; the `agentOptions` mapping and config validation are covered by unit tests.
+
+## 4. Not verified
+
+- The "Guardian" tab in the right sidebar in a browser; the Skill listed for the agent; state seen again by `guardian_status` after a DSH restart. Covered only by the unit tests (`npm run check`: all tests pass; current count is in its output), which use fakes instead of DSH.
+- A real model run of task subagents (`guardian_add_task`) and the cancellation dialog.
+- A distinct model per role in a live run (see section 3).
 - `dsh plugin add` of the `.tgz` itself (only the link install was run).
 - The catalog entry's field names against the real `awesome-dsh-plugin` schema (not read; no network step was made).
 - The CI workflow was not run (no push).
-- Mounting the `guardian-auditor` preset in a booted DSH, and the rights guard blocking tools in a live auditor agent (checked against DSH 0.2.2-rc.1 sources and covered by mock unit tests only).
+- The guard's preset check (only `guardian-auditor` is restricted) outside the headless live run; per-role `agentOptions` in a different provider or model.

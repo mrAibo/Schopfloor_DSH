@@ -18,6 +18,7 @@ dsh --profile <имя> --dump-config               # слой плагина в�
 ## Где что
 
 - `src/index.ts` — вход плагина (`apply`); `src/tools.ts` — семь инструментов `guardian_*`.
+- `src/config.ts` — разбор `config.models.task`/`models.auditor` в `agentOptions` субагентов.
 - `src/store.ts` + `src/parser.ts` — состояние в `.dsh/guardian-state.json` и разбор нумерованного брифа; `src/service.ts` — `ctx.requirementGuardian`.
 - `src/orchestrator.ts` — задачи в субагентах и слепая приёмка; `src/gates.ts` — условия отмены и приёмки.
 - `src/auditor.ts` — guard прав аудитора; preset `guardian-auditor` объявлен строкой `preset-guardian-auditor` в `cordis.patch.yml`.
@@ -30,7 +31,9 @@ dsh --profile <имя> --dump-config               # слой плагина в�
 - `lib/` — результат сборки, тесты гоняются по нему: перед `node --test` нужен `npm run build`.
 - `client.js` не проходит через `tsc`: его синтаксис проверяет `npm run check:client` (`node --check`), и он же входит в `npm run check` и CI.
 - `docs/` входит в npm-пакет (чтобы ссылка из README на `docs/install-check.md` работала в тарболе); состав пакета проверяется через `npm pack --dry-run`, в том числе в CI.
-- Вживую плагин не запустить без ключа DeepSeek: вкладка, `guardian_add_task`, `guardian_blind_accept`, preset `guardian-auditor` и диалог отмены проверены только юнит-тестами и моками.
+- Вживую проверены (headless DSH 0.2.2-rc.1, временный профиль, реальная модель): `guardian_init`, `guardian_blind_accept`, preset `guardian-auditor` и его guard — попытки аудитора вызвать `write` и `guardian_update_requirement` отклонены, `audit-proof.txt` не создан. Вкладка, `guardian_add_task`, диалог отмены, загрузка Skill, состояние после перезапуска и разные модели по ролям проверены только юнит-тестами и моками.
+- Guard аудитора срабатывает только для агента с пресетом `guardian-auditor` (живой `composedPreset`, затем записанный в сессии `presetForSession`); у остальных агентов инструменты не ограничиваются. Права задаёт guard, промпт — лишь дополнение.
+- Модели субагентов задаются в конфиге плагина: `models.task` и `models.auditor` (`provider`, `model`, `reasoningEffort`, `maxTokens`) уходят в DSH как `agentOptions`; неизвестные роли/поля отклоняются при активации.
 - Вкладка привязана к текущей сессии DSH (`sessionId` из standard-пропа слота). Корень проекта по id сессии определяется через DSH: для живого агента — `agents.get(id)` → `workingDirectory.get(agent.session)`, для сохранённой — `workspaceFiles.scopeOf(id)`. Если сервисы DSH недоступны, используется карта, выученная вызовами `guardian_*`; явная сессия без проекта показывает «No manifest yet», а не чужой проект.
 - В Windows-песочнице DSH `npm run check` может падать на `spawn EPERM` в `node --test` — это ограничение песочницы, а не кода; там запускайте собранные тесты напрямую: `node lib/<name>.test.js`.
 - `guardian_init` с `replace` архивирует старый манифест в `.dsh/guardian-archive/`; номера задач после него идут с T01, поздний результат старого субагента отбрасывается по childId.

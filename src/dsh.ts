@@ -1,9 +1,25 @@
 /** Минимальные локальные типы сервисов DSH (пакеты @deepseek-ai/* в рантайм не импортируются). */
 export interface SessionLike { id: string }
-export interface AgentLike { session: SessionLike }
+export interface AgentOptions {
+  provider?: string
+  model?: string
+  reasoningEffort?: string
+  maxTokens?: number
+}
+export interface AgentLike {
+  session: SessionLike
+  /** Agent-scoped context; used to query its live agent preset. */
+  ctx?: unknown
+}
 export interface AgentsLike {
   /** Живой агент по id сессии; undefined, если сессия не загружена в память. */
   get(id: string): AgentLike | undefined
+}
+export interface AgentPresetsLike {
+  /** Live preset of an agent, when its composition is bound to a preset. */
+  composedPreset?(ctx: unknown): string | undefined
+  /** Preset recorded for a session, including one no longer in the roster. */
+  presetForSession?(session: SessionLike): string | null | undefined
 }
 export interface WorkspaceFileScopeLike { sessionId: string; workspaceRoot: string }
 export interface WorkspaceFilesLike {
@@ -19,7 +35,7 @@ export interface SubagentsLike {
     label: string
     signal: AbortSignal
     delivery: 'parent' | 'caller'
-    request: { prompt: ContentBlock[]; parent: AgentLike; cwd?: string; agentPreset?: string }
+    request: { prompt: ContentBlock[]; parent: AgentLike; cwd?: string; agentPreset?: string; agentOptions?: AgentOptions }
   }): Promise<{ childId: string; result: Promise<SubagentResultLike> }>
 }
 export interface UserQuestionsLike {
@@ -50,4 +66,5 @@ export interface PluginCtx {
   effect(fn: () => (() => void) | void, label?: string): unknown
   provide(name: string, value: unknown): unknown
   get(name: string): unknown
+  logger?: { info(message: string): void }
 }

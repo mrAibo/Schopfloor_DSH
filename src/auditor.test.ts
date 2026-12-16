@@ -7,7 +7,7 @@ import {
   AUDITOR_PRESET, AUDITOR_TOOLS, apply, checkAuditorTool, inject,
   type AuditDirs, type AuditToolExec, type AuditorGuardCtx,
 } from './auditor.js'
-import type { SubagentsLike, ToolExec } from './dsh.js'
+import type { AgentPresetsLike, SubagentsLike, ToolExec } from './dsh.js'
 import { createSpawnRunner } from './orchestrator.js'
 import type { Task } from './types.js'
 
@@ -71,19 +71,62 @@ test('grep requires an in-project path and cannot reach .dsh', async () => {
 test('auditor plugin registers the guard for the agent working directory', async () => {
   const root = await makeProject()
   let registered: ((exec: AuditToolExec) => string | undefined) | undefined
+  const presets: AgentPresetsLike = {
+    composedPreset: (agentCtx) => (agentCtx as { preset?: string } | undefined)?.preset,
+    presetForSession: (session) => (session as { preset?: string }).preset ?? null,
+  }
   const ctx: AuditorGuardCtx = {
     tools: { guard: (guard) => ((registered = guard), () => {}) },
     workingDirectory: { get: () => root },
+    agentPresets: presets,
     effect: (fn) => fn(),
   }
-  assert.deepEqual(inject, ['tools', 'workingDirectory'])
+  assert.deepEqual(inject, ['tools', 'workingDirectory', 'agentPresets'])
   apply(ctx)
   assert.ok(registered)
   const guard = registered
-  const exec = (name: string, args: unknown): AuditToolExec => ({ name, arguments: args, agent: { session: { id: 'audit' } } })
+  const exec = (name: string, args: unknown, preset = AUDITOR_PRESET): AuditToolExec => ({
+    name, arguments: args, agent: { session: { id: 'audit' }, ctx: { preset } },
+  })
   assert.equal(guard(exec('read', { file_path: 'src/a.ts' })), undefined)
   assert.match(guard(exec('read', { file_path: '.dsh/guardian-state.json' })) ?? '', /\.dsh/)
   assert.match(guard(exec('write', { file_path: 'x' })) ?? '', /read-only/)
+})
+
+test('guard allows other agents and restricts only the guardian-auditor preset', async () => {
+  const root = await makeProject()
+  let registered: ((exec: AuditToolExec) => string | undefined) | undefined
+  const ctx: AuditorGuardCtx = {
+    tools: { guard: (guard) => ((registered = guard), () => {}) },
+    workingDirectory: { get: () => root },
+    agentPresets: {
+      composedPreset: (agentCtx) => (agentCtx as { preset?: string } | undefined)?.preset,
+      presetForSession: (session) => (session as { preset?: string }).preset ?? null,
+    },
+    effect: (fn) => fn(),
+  }
+  apply(ctx)
+  const guard = registered!
+  const withPreset = (live: string | undefined, stored?: string, name = 'write'): AuditToolExec => ({
+    name,
+    arguments: { file_path: 'x' },
+    agent: {
+      session: { id: 's', ...(stored === undefined ? {} : { preset: stored }) } as AuditToolExec['agent'] extends infer A
+        ? A extends { session: infer S } ? S : never : never,
+      ...(live === undefined ? {} : { ctx: { preset: live } }),
+    },
+  })
+  for (const tool of ['write', 'edit', 'apply_patch', 'pwsh', 'run_code', 'guardian_add_task']) {
+    assert.equal(guard(withPreset('standard', 'standard', tool)), undefined)
+    assert.match(guard(withPreset(AUDITOR_PRESET, AUDITOR_PRESET, tool)) ?? '', /read-only/)
+  }
+  assert.equal(guard(withPreset('standard', 'standard', 'read')), undefined)
+  // The live composition wins over a stale stored selection.
+  assert.equal(guard(withPreset('standard', AUDITOR_PRESET)), undefined)
+  // Without a live context the recorded session preset is the fallback.
+  assert.match(guard(withPreset(undefined, AUDITOR_PRESET)) ?? '', /read-only/)
+  // Unknown identity is not positively the auditor: leave other agents alone.
+  assert.equal(guard({ name: 'write', arguments: {} }), undefined)
 })
 
 test('blind acceptance requests the guardian-auditor preset and task runs do not', async () => {
@@ -100,6 +143,27 @@ test('blind acceptance requests the guardian-auditor preset and task runs do not
   assert.equal(specs[0]?.request?.agentPreset, AUDITOR_PRESET)
   await runner.run({ id: 'T01', title: 'task' } as Task, 'task prompt', exec)
   assert.equal(specs[1]?.request?.agentPreset, undefined)
+})
+
+test('per-role model configuration is sent as agentOptions only to the matching role', async () => {
+  const specs: Array<{ request?: { agentPreset?: string; agentOptions?: unknown } }> = []
+  const subagents: SubagentsLike = {
+    async startActivation(spec) {
+      specs.push(spec)
+      return { childId: 'child-1', result: Promise.resolve({ output: [{ type: 'text', text: 'ok' }], stopReason: 'completed' }) }
+    },
+  }
+  const runner = createSpawnRunner(subagents, {
+    task: { provider: 'our-free-model', model: 'task-model' },
+    auditor: { provider: 'modlens-our-free-model', model: 'z-ai/glm-5.3:free', maxTokens: 4096 },
+  })
+  const exec: ToolExec = { agent: { session: { id: 's' } }, signal: new AbortController().signal }
+  await runner.run({ id: 'T01', title: 'task' } as Task, 'task prompt', exec)
+  await runner.audit('audit prompt', exec)
+  assert.deepEqual(specs[0]?.request?.agentOptions, { provider: 'our-free-model', model: 'task-model' })
+  assert.deepEqual(specs[1]?.request?.agentOptions, {
+    provider: 'modlens-our-free-model', model: 'z-ai/glm-5.3:free', maxTokens: 4096,
+  })
 })
 
 test('package and patch declare the restricted guardian-auditor preset and guard export', async () => {
