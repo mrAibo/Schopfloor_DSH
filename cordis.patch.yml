@@ -1,0 +1,4 @@
+- insert:
+    - id: guardian
+      name: 'dsh-requirement-guardian'
+      config: {}

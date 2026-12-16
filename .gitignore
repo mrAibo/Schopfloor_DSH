@@ -23,3 +23,5 @@ __pycache__/
 .claude/agents/autopilot-*.md
 .codex/agents/autopilot-*.toml
 graphify-out/
+lib/
+node_modules/

@@ -1,0 +1,72 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtemp } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { PluginCtx, ToolDefinition, UserQuestionsLike } from './dsh.js'
+import { apply, inject } from './index.js'
+import { buildAuditPrompt } from './orchestrator.js'
+import { RequirementGuardian } from './service.js'
+import { decideRequirementStatus } from './tools.js'
+
+const exec = { agent: { session: 's1' }, signal: new AbortController().signal }
+const askWith = (answer: string[]) => {
+  const seen: any[] = []
+  const ask: UserQuestionsLike = { async ask(req) { seen.push(req); return { answers: [{ id: 'cancel', selected: answer }] } } }
+  return { ask, seen }
+}
+async function setup() {
+  const g = new RequirementGuardian(), root = await mkdtemp(join(tmpdir(), 'guardian-tools-'))
+  await g.init(root, '1. A\n2. B')
+  return { g, root }
+}
+
+test('buildAuditPrompt has source text and root, no IDs/statuses/tasks', () => {
+  const p = buildAuditPrompt('1. Make a button\n2. Make it red', '/work/proj')
+  assert.ok(p.includes('1. Make a button\n2. Make it red') && p.includes('/work/proj'))
+  assert.doesNotMatch(p, /\b[RT]\d{2}\b|in-progress|cancelled|\bopen\b|\bdone\b|status|task/i)
+})
+
+test('cancelled: asks with approval intent, changes status only on "Yes"', async () => {
+  const { g, root } = await setup()
+  const yes = askWith(['Yes'])
+  const r1 = await decideRequirementStatus(g, root, { id: 'R01', status: 'cancelled' }, yes.ask, exec)
+  assert.equal(r1.changed, true)
+  assert.equal((await g.status(root))!.requirements[0]?.status, 'cancelled')
+  assert.equal(yes.seen[0].questions[0].intent.kind, 'approval')
+  assert.equal(yes.seen[0].questions[0].intent.approve, 'Yes')
+  for (const answer of [['No'], []]) {
+    const r = await decideRequirementStatus(g, root, { id: 'R02', status: 'cancelled' }, askWith(answer).ask, exec)
+    assert.equal(r.changed, false)
+    assert.equal((await g.status(root))!.requirements[1]?.status, 'open')
+  }
+})
+
+test('cancelled without user-questions service is refused; other statuses need no dialog', async () => {
+  const { g, root } = await setup()
+  assert.equal((await decideRequirementStatus(g, root, { id: 'R01', status: 'cancelled' }, undefined, exec)).changed, false)
+  assert.equal((await g.status(root))!.requirements[0]?.status, 'open')
+  assert.equal((await decideRequirementStatus(g, root, { id: 'R01', status: 'done' }, undefined, exec)).changed, true)
+  await assert.rejects(decideRequirementStatus(g, root, { id: 'R77', status: 'done' }, undefined, exec), { code: 'UNKNOWN_REQUIREMENT' })
+})
+
+test('apply registers all seven tools and provides ctx.requirementGuardian', () => {
+  const tools: ToolDefinition[] = [], provided: Record<string, unknown> = {}, routes: string[] = []
+  const ctx = {
+    tools: { register: (d: ToolDefinition) => (tools.push(d), () => {}) },
+    subagents: {}, workingDirectory: { get: () => '.' },
+    webServer: { register: (r: { path: string }) => (routes.push(r.path), () => {}) },
+    effect: (fn: () => unknown) => fn(), provide: (n: string, v: unknown) => { provided[n] = v }, get: () => undefined,
+  } as unknown as PluginCtx
+  apply(ctx)
+  assert.deepEqual(tools.map((t) => t.name).sort(), [
+    'guardian_add_requirement', 'guardian_add_task', 'guardian_blind_accept', 'guardian_init', 'guardian_resume', 'guardian_status', 'guardian_update_requirement',
+  ])
+  const params = (n: string) => tools.find((t) => t.name === n)!.parameters as { properties: Record<string, unknown>; required?: string[] }
+  assert.deepEqual(Object.keys(params('guardian_add_task').properties), ['title', 'description', 'requirementIds'])
+  assert.deepEqual(params('guardian_update_requirement').required, ['id', 'status'])
+  assert.deepEqual(params('guardian_init').required, ['text'])
+  assert.ok(provided.requirementGuardian instanceof RequirementGuardian)
+  assert.deepEqual(routes, ['/guardian/api/state'])
+  assert.ok(inject.includes('subagents'))
+})
