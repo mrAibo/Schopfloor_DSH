@@ -315,7 +315,6 @@ async function tryCreateFresh(path: string, fs: LockFileSystem): Promise<LockHan
 
   const fence = (await readFenceCounter(path, fs)) + 1
   const token = randomUUID()
-  await writeFenceCounter(path, fence, fs)
   const record: LockRecord = {
     version: 1,
     pid: process.pid,
@@ -332,6 +331,32 @@ async function tryCreateFresh(path: string, fs: LockFileSystem): Promise<LockHan
       const code = errorCode(error)
       if (code === 'EEXIST') return undefined
       if (isWindowsConflict(error)) throw ioConflict('publish state lock', path, error)
+      throw error
+    }
+    // Only the contender that actually published the lock may advance the shared
+    // fence counter. Writing it before link made concurrent fresh contenders race
+    // on the counter file (on Windows the loser could fail with EPERM/EBUSY).
+    // A contender may also have prepared its record before the previous holder
+    // advanced the counter and linked it afterwards. In that case the candidate
+    // fence is stale: drop only our own lock and retry instead of publishing a
+    // duplicate fence.
+    try {
+      const counter = await readFenceCounter(path, fs)
+      if (counter >= fence) {
+        const current = await readLock(path, fs)
+        if (current?.token === token) await fs.rm(path, { force: true })
+        return undefined
+      }
+      await writeFenceCounter(path, fence, fs)
+    } catch (error) {
+      // We own the lock, but cannot durably record the fence. Remove only our
+      // lock and fail closed instead of leaving an unrecorded acquisition.
+      try {
+        const current = await readLock(path, fs)
+        if (current?.token === token) await fs.rm(path, { force: true })
+      } catch {
+        // Preserve the original I/O error; manual recovery follows its message.
+      }
       throw error
     }
     return { token, fence }

@@ -135,6 +135,27 @@ test('withProjectLock serializes concurrent writers and keeps a unique token wit
   await assertNoTempFiles(root)
 })
 
+test('concurrent fresh contenders publish one lock at a time and only winners advance the fence counter', async (t) => {
+  const root = await setup(t)
+  const lockPath = lockPathFor(root)
+  const fences: number[] = []
+  const tokens = new Set<string>()
+  const contenders = Array.from({ length: 8 }, () => withProjectLock(root, async () => {
+    const record = await readLockRecord(root)
+    assert.equal(typeof record.token, 'string')
+    tokens.add(String(record.token))
+    fences.push(Number(record.fence))
+  }, { retryMs: 2, timeoutMs: 5_000 }))
+
+  await Promise.all(contenders)
+  assert.equal(fences.length, 8)
+  assert.equal(tokens.size, 8)
+  assert.deepEqual([...fences].sort((a, b) => a - b), [1, 2, 3, 4, 5, 6, 7, 8])
+  assert.equal(await readFenceCounter(root), 8)
+  await assertMissing(lockPath)
+  await assertNoTempFiles(root)
+})
+
 test('withProjectLock removes the lock when the callback throws', async (t) => {
   const root = await setup(t)
   await assert.rejects(withProjectLock(root, async () => { throw new Error('boom') }), /boom/)

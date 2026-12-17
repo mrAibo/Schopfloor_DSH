@@ -885,7 +885,11 @@ test('apply passes the advisory budget to guardian_status without blocking task 
   assert.match(status, /advisory maxRequests=1 \(not a hard limit\)/)
   assert.match(status, /tokens: unknown \(DSH does not expose exact token usage\)/)
   releases[0]!({ output: [{ type: 'text', text: 'ok' }], stopReason: 'completed' })
-  await new Promise((resolve) => setTimeout(resolve, 60))
-  const after = String(await call('guardian_status', {}))
+  let after = ''
+  for (let attempt = 0; attempt < 200; attempt++) {
+    after = String(await call('guardian_status', {}))
+    if (/T01 \[done\] one \(1 attempt\(s\)\):/.test(after)) break
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  }
   assert.match(after, /T01 \[done\] one \(1 attempt\(s\)\):/)
 })
