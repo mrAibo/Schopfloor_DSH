@@ -30,11 +30,13 @@ export async function decideRequirementStatus(
   ask: UserQuestionsLike | undefined, exec: ToolExec,
 ): Promise<{ changed: boolean; message: string }> {
   if (!REQUIREMENT_STATUSES.includes(args.status)) return { changed: false, message: `Invalid status "${args.status}". Use: ${REQUIREMENT_STATUSES.join(', ')}.` }
+  let expectManifestCreatedAt: string | undefined
   if (args.status === 'cancelled') {
     if (!ask) return { changed: false, message: 'Cancelling a requirement needs the user to confirm in a dialog, but the user-questions service is unavailable. Status unchanged.' }
     const state = await guardian.status(root)
     const req = state?.requirements.find((r) => r.id === args.id)
     if (!req) await guardian.setRequirementStatus(root, args.id, 'cancelled') // бросает NO_MANIFEST/UNKNOWN_REQUIREMENT
+    expectManifestCreatedAt = state!.createdAt
     const reply = await ask.ask({
       questions: [{
         id: 'cancel', question: `Cancel requirement ${args.id}?`, detail: req?.text,
@@ -45,7 +47,7 @@ export async function decideRequirementStatus(
     })
     if (reply.answers.find((a) => a.id === 'cancel')?.selected[0] !== 'Yes') return { changed: false, message: `The user did not confirm; ${args.id} was not cancelled.` }
   }
-  const r = await guardian.setRequirementStatus(root, args.id, args.status, args.note)
+  const r = await guardian.setRequirementStatus(root, args.id, args.status, args.note, { expectManifestCreatedAt })
   return { changed: true, message: `${r.id} is now ${r.status}.` }
 }
 
@@ -71,6 +73,11 @@ export function registerTools(ctx: PluginCtx, guardian: RequirementGuardian, run
     if (typeof v !== 'string') throw new Error(`Parameter "${name}" must be a string.`)
     return v
   }
+  const needNonEmpty = (v: unknown, name: string): string => {
+    const s = need(v, name).trim()
+    if (!s) throw new Error(`Parameter "${name}" must not be empty.`)
+    return s
+  }
   const statusOrHint = async (root: string) => {
     const s = await guardian.status(root)
     return s ? formatStatus(s) : 'No manifest yet. Call guardian_init with the requirements text.'
@@ -94,7 +101,7 @@ export function registerTools(ctx: PluginCtx, guardian: RequirementGuardian, run
       { title: text('Short task title.'), description: text('What the subagent must do.'), requirementIds: { type: 'array', items: { type: 'string' }, description: 'Requirement IDs, e.g. ["R01","R03"].' } }, ['title', 'description', 'requirementIds'],
       async (a, exec, root) => {
         if (!Array.isArray(a.requirementIds) || a.requirementIds.some((x: unknown) => typeof x !== 'string')) throw new Error('Parameter "requirementIds" must be an array of strings.')
-        const t = await launchTask(guardian, runner, root, { title: need(a.title, 'title'), description: need(a.description, 'description'), requirementIds: a.requirementIds }, exec)
+        const t = await launchTask(guardian, runner, root, { title: needNonEmpty(a.title, 'title'), description: needNonEmpty(a.description, 'description'), requirementIds: a.requirementIds }, exec)
         return `Task ${t.id} started in subagent ${t.childId ?? '?'} for ${t.requirementIds.join(', ')}. You will be notified when it finishes.`
       }),
     tool('guardian_update_requirement', 'Set a requirement status: open, in-progress, done or cancelled. Only you change statuses; finished tasks and acceptance reports never do. cancelled needs the user to confirm in a dialog.',
@@ -105,7 +112,7 @@ export function registerTools(ctx: PluginCtx, guardian: RequirementGuardian, run
         const r = await runBlindAcceptance(guardian, runner, root, exec)
         return r ? `Blind acceptance report:\n${r.report}` : 'No manifest yet. Call guardian_init first.'
       }),
-    tool('guardian_resume', 'Reload the manifest from disk after a crash or restart. Tasks that were running are marked interrupted.', {}, [],
+    tool('guardian_resume', 'Reload the manifest from disk after a crash or restart. Tasks whose subagents are still live in this process stay running; other running tasks are marked interrupted.', {}, [],
       async (_a, _e, root) => {
         const r = await guardian.resume(root)
         if (!r) return 'No manifest yet. Call guardian_init with the requirements text.'

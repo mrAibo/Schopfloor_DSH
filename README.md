@@ -10,7 +10,7 @@ A DeepSeek Harness (DSH) plugin that keeps every requirement from getting lost: 
 - Runs each task in an isolated subagent that sees only the task description and the requirements it covers.
 - Blind acceptance: a fresh subagent gets only the original requirements text and the project path, and reports mismatches.
 - Only `guardian_update_requirement` changes a requirement's status. Finished tasks and acceptance reports never do. Cancelling a requirement asks the user to confirm.
-- A "Guardian" tab in the right sidebar shows progress, requirements and tasks (en / zh / ru).
+- A "Guardian" tab in the right sidebar shows progress, requirements (with status and notes), active/recent/failed tasks, and the latest blind acceptance report (en / zh / ru).
 - Ships the Skill `requirement-guardian`, which tells the agent how to use the tools.
 
 ## Installation
@@ -48,7 +48,7 @@ Describe your requirements to the agent. The Skill makes it call the tools below
 | `guardian_add_task` | `title`, `description`, `requirementIds[]` | `guardian_add_task({ title: "Login", description: "Build the login page in src/login", requirementIds: ["R01"] })` starts an isolated subagent. |
 | `guardian_update_requirement` | `id`, `status`, `note?` | `guardian_update_requirement({ id: "R01", status: "done" })`. Statuses: `open`, `in-progress`, `done`, `cancelled`. |
 | `guardian_blind_accept` | none | A fresh subagent compares the project against the original text and returns a report. Changes no statuses. |
-| `guardian_resume` | none | Reloads the manifest from disk after a crash; tasks that were running are marked `interrupted`. |
+| `guardian_resume` | none | Reloads the manifest from disk after a crash; running tasks whose subagents are still live in this process stay `running`, the rest are marked `interrupted`. |
 
 Tab: open the right sidebar and pick "Guardian". It refreshes every 2 seconds.
 

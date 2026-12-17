@@ -1,10 +1,25 @@
 import { existsSync } from 'node:fs'
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import { dirname, join, parse, resolve } from 'node:path'
 import { GuardianError, type GuardianState } from './types.js'
+import { validateState } from './validation.js'
 
 export const STATE_RELATIVE_PATH = '.dsh/guardian-state.json'
 const ARCHIVE_DIR = '.dsh/guardian-archive'
+const RETRYABLE_RENAME_CODES = new Set(['EPERM', 'EBUSY', 'EACCES'])
+
+async function renameWithRetry(src: string, dest: string, attempts = 5): Promise<void> {
+  for (let i = 0; i < attempts; i++) {
+    try {
+      await rename(src, dest)
+      return
+    } catch (e) {
+      const code = (e as NodeJS.ErrnoException).code
+      if (!code || !RETRYABLE_RENAME_CODES.has(code) || i === attempts - 1) throw e
+      await new Promise((r) => setTimeout(r, 15 * (i + 1)))
+    }
+  }
+}
 
 /** Ближайший предок с `.git`, иначе `cwd`. */
 export function findProjectRoot(cwd: string): string {
@@ -38,21 +53,22 @@ export class StateStore {
     } catch (e) {
       throw new GuardianError('STATE_CORRUPT', `State file is not valid JSON: ${this.path} (${(e as Error).message}). Fix or remove it; it was not overwritten.`)
     }
-    const s = parsed as Partial<GuardianState> | null
-    if (!s || typeof s !== 'object' || !Array.isArray(s.requirements) || !Array.isArray(s.tasks)) {
-      throw new GuardianError('STATE_CORRUPT', `State file has an unexpected shape: ${this.path}. It was not overwritten.`)
-    }
-    return s as GuardianState
+    return validateState(parsed, this.path)
   }
 
-  /** Временный файл + rename; растит `revision`, обновляет `updatedAt` (мутирует `state`). */
+  /** Временный файл + rename (с retry на Windows при EPERM/EBUSY); растит `revision`, обновляет `updatedAt` (мутирует `state`). */
   async save(state: GuardianState): Promise<void> {
+    validateState(state, this.path)
     state.revision += 1
     state.updatedAt = new Date().toISOString()
     await mkdir(dirname(this.path), { recursive: true })
     const tmp = `${this.path}.${process.pid}.tmp`
-    await writeFile(tmp, JSON.stringify(state, null, 2) + '\n', 'utf8')
-    await rename(tmp, this.path)
+    try {
+      await writeFile(tmp, JSON.stringify(state, null, 2) + '\n', 'utf8')
+      await renameWithRetry(tmp, this.path)
+    } finally {
+      await unlink(tmp).catch(() => undefined)
+    }
   }
 
   /** Копия текущего файла в `.dsh/guardian-archive/<YYYY-MM-DDTHH-mm-ss>.json`; возвращает путь. */

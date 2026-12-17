@@ -19,10 +19,9 @@
 
 ## Известные баги
 
-- Если `init` с `replace` случился между `runner.run` и первым `updateTask`, новый субагент остаётся без обработчика результата, а ошибка маскируется кодом UNKNOWN_TASK — `src/orchestrator.ts`.
-- Требования остаются in-progress после падения `runner.run`; `guardian_resume` помечает живые задачи interrupted.
-- На Windows `rename` без повтора при EPERM; аудитор «слеп» только промптом, не правами.
+- Аудитор «слеп» только промптом, не правами на файловую систему/инструменты.
 
 ## Правки без автопилота
 
+- 2026-12-17 — аудит и исправления (`store.ts`, `service.ts`, `orchestrator.ts`, `tools.ts`, `http.ts`, `client.js`, тесты, `README.md`, `SKILL.md`, `docs/install-check.md`) — устранены гонки при `replace`, откат `in-progress` при сбое запуска, ложный `interrupted` в `resume` для живых задач, retry при `EPERM`/`EBUSY` в `rename`, очистка `.tmp`, fallback корня в HTTP, отображение задач/заметок/приёмки в UI.
 <!-- дата — что — почему; пишет обычная сессия, следующая сборка разбирает -->

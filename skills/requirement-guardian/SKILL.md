@@ -11,6 +11,6 @@ Work through the `guardian_*` tools so no requirement is lost.
 2. For every unit of work call `guardian_add_task` (title, self-contained description, the `requirementIds` it covers). The task runs in an isolated subagent that does not see this conversation, so put everything it needs into the description.
 3. When a task reports back, check the result, then set the status with `guardian_update_requirement` (`in-progress`, `done`). Only this tool changes requirement status.
 4. When everything is done, call `guardian_blind_accept`: an auditor with only the original text and the project path checks each requirement. Fix what it reports and repeat.
-5. After a crash or restart call `guardian_resume`; it lists interrupted tasks to start again. `guardian_status` shows the current state.
+5. After a crash or restart (or at the start of a resumed session) call `guardian_resume`; it lists interrupted tasks to start again. `guardian_status` shows the current state.
 
 Never cancel or drop a requirement yourself: only the user can cancel one, and the tool asks them to confirm. The Guardian tab in the right sidebar shows progress live.

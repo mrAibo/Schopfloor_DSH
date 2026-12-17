@@ -6,7 +6,8 @@ import { join } from 'node:path'
 import { StateStore, findProjectRoot } from './store.js'
 import type { GuardianState } from './types.js'
 
-const blank = (): GuardianState => ({ version: 1, revision: 0, sourceText: 's', requirements: [], tasks: [], createdAt: 'x', updatedAt: 'x' })
+const AT = '2026-01-01T00:00:00.000Z'
+const blank = (): GuardianState => ({ version: 1, revision: 0, sourceText: 's', requirements: [], tasks: [], createdAt: AT, updatedAt: AT })
 const tmp = () => mkdtemp(join(tmpdir(), 'guardian-store-'))
 
 test('no file -> undefined', async () => {
@@ -35,4 +36,11 @@ test('findProjectRoot: nearest .git ancestor, else cwd', async () => {
   await mkdir(join(root, '.git'))
   await mkdir(join(root, 'a', 'b'), { recursive: true })
   assert.equal(findProjectRoot(join(root, 'a', 'b')), root)
+})
+test('invalid shape (missing numeric revision) -> STATE_CORRUPT', async () => {
+  const root = await tmp()
+  const store = new StateStore(root)
+  await mkdir(join(root, '.dsh'))
+  await writeFile(store.path, JSON.stringify({ version: 1, sourceText: 's', requirements: [], tasks: [] }), 'utf8')
+  await assert.rejects(store.load(), { code: 'STATE_CORRUPT' })
 })

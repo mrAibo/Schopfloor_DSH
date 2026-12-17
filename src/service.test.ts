@@ -143,3 +143,96 @@ test('late result of a subagent from a replaced manifest is dropped, not applied
   t = (await g.status(root))!.tasks[0]!
   assert.deepEqual([t.status, t.summary], ['done', 'fresh result'])
 })
+
+test('resume keeps live in-process tasks running', async () => {
+  const g = new RequirementGuardian(), root = await tmp()
+  await g.init(root, '1. A')
+  const f = fakeRunner()
+  await launchTask(g, f.runner, root, { title: 'live', description: 'd', requirementIds: ['R01'] }, exec)
+  const sameProc = await g.resume(root)
+  assert.equal(sameProc?.interrupted.length, 0)
+  assert.equal(sameProc?.state.tasks[0]?.status, 'running')
+  f.finish({ ok: true, text: 'done' })
+  await settle()
+  assert.equal((await g.status(root))!.tasks[0]?.status, 'done')
+})
+
+test('resume during a pending runner.run does not interrupt the live task', async () => {
+  const g = new RequirementGuardian(), root = await tmp()
+  await g.init(root, '1. A')
+  let releaseRun!: () => void
+  let startedRun!: () => void
+  const started = new Promise<void>((r) => (startedRun = r))
+  let finish!: (r: RunResult) => void
+  const runner: TaskRunner = {
+    async run() {
+      startedRun()
+      await new Promise<void>((r) => (releaseRun = r))
+      return { childId: 'child-live', result: new Promise<RunResult>((r) => (finish = r)) }
+    },
+    async audit() { throw new Error('unused') },
+  }
+  const launching = launchTask(g, runner, root, { title: 'live from start', description: 'd', requirementIds: ['R01'] }, exec)
+  await started
+  const resumed = await g.resume(root)
+  assert.equal(resumed?.interrupted.length, 0)
+  assert.equal(resumed?.state.tasks[0]?.status, 'running')
+  releaseRun()
+  const task = await launching
+  assert.equal(task.childId, 'child-live')
+  finish({ ok: true, text: 'finished' })
+  await settle()
+  assert.equal((await g.status(root))!.tasks[0]?.status, 'done')
+})
+
+test('a task finishes even when persisting its childId after runner.run fails', async () => {
+  const g = new RequirementGuardian(), root = await tmp()
+  await g.init(root, '1. A')
+  const f = fakeRunner()
+  const original = g.updateTask.bind(g)
+  let failLink = true
+  g.updateTask = async (r, id, patch, expect) => {
+    if (failLink && patch.childId && patch.status === undefined) {
+      failLink = false
+      throw new Error('transient write failed')
+    }
+    return original(r, id, patch, expect)
+  }
+  await assert.rejects(
+    launchTask(g, f.runner, root, { title: 'link fails', description: 'd', requirementIds: ['R01'] }, exec),
+    /transient write failed/,
+  )
+  f.finish({ ok: true, text: 'finished despite link failure' })
+  await settle()
+  const t = (await g.status(root))!.tasks[0]!
+  assert.deepEqual([t.childId, t.status, t.summary], ['child-1', 'done', 'finished despite link failure'])
+})
+
+test('launchTask rolls back open requirement to open if runner.run throws', async () => {
+  const g = new RequirementGuardian(), root = await tmp()
+  await g.init(root, '1. A')
+  const failingRunner: TaskRunner = {
+    async run() { throw new Error('spawn failed') },
+    async audit() { throw new Error('unused') },
+  }
+  await assert.rejects(launchTask(g, failingRunner, root, { title: 't', description: 'd', requirementIds: ['R01'] }, exec), /spawn failed/)
+  const s = (await g.status(root))!
+  assert.equal(s.tasks[0]?.status, 'failed')
+  assert.equal(s.tasks[0]?.error, 'spawn failed')
+  assert.equal(s.requirements[0]?.status, 'open')
+})
+
+test('blind acceptance report is dropped if manifest is replaced mid-audit', async () => {
+  const g = new RequirementGuardian(), root = await tmp()
+  await g.init(root, '1. Old')
+  const runner: TaskRunner = {
+    async run() { throw new Error('unused') },
+    async audit() {
+      await new Promise((r) => setTimeout(r, 15))
+      await g.init(root, '1. New', { replace: true })
+      return { childId: 'a1', result: Promise.resolve({ ok: true, text: 'stale report' }) }
+    },
+  }
+  await assert.rejects(runBlindAcceptance(g, runner, root, exec), { code: 'NO_MANIFEST' })
+  assert.equal((await g.status(root))?.acceptance, undefined)
+})

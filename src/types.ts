@@ -2,6 +2,7 @@
 export type RequirementStatus = 'open' | 'in-progress' | 'done' | 'cancelled'
 export type TaskStatus = 'running' | 'done' | 'failed' | 'interrupted'
 export const REQUIREMENT_STATUSES: readonly RequirementStatus[] = ['open', 'in-progress', 'done', 'cancelled']
+export const TASK_STATUSES: readonly TaskStatus[] = ['running', 'done', 'failed', 'interrupted']
 
 export interface Requirement { id: string; text: string; status: RequirementStatus; note?: string; updatedAt: string }
 export interface Task {

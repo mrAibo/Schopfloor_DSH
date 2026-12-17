@@ -73,21 +73,39 @@ test('apply registers all seven tools and provides ctx.requirementGuardian', () 
 })
 
 test('tool call remembers the root under session.id (object session)', async () => {
-  const tools: ToolDefinition[] = []
+  const tools: ToolDefinition[] = [], provided: Record<string, unknown> = {}
   const root = await mkdtemp(join(tmpdir(), 'guardian-sess-'))
   const seen: unknown[] = []
   const ctx = {
     tools: { register: (d: ToolDefinition) => (tools.push(d), () => {}) }, subagents: {},
     workingDirectory: { get: (s: unknown) => (seen.push(s), root) },
-    webServer: { register: () => () => {} }, effect: (fn: () => unknown) => fn(), provide: () => {}, get: () => undefined,
+    webServer: { register: () => () => {} }, effect: (fn: () => unknown) => fn(), provide: (n: string, v: unknown) => { provided[n] = v }, get: () => undefined,
   } as unknown as PluginCtx
   apply(ctx)
   const session = { id: 'sess-42' }
   await tools.find((t) => t.name === 'guardian_status')!.execute({}, { agent: { session }, signal: exec.signal })
   assert.equal(seen[0], session)
-  const g = new RequirementGuardian()
-  g.rememberSession(session.id, root)
+  const g = provided.requirementGuardian as RequirementGuardian
   assert.equal(g.rootForSession('sess-42'), root)
+})
+
+test('guardian_add_task rejects blank title/description and guardian_update_requirement clears empty note', async () => {
+  const tools: ToolDefinition[] = []
+  const root = await mkdtemp(join(tmpdir(), 'guardian-val-'))
+  const ctx = {
+    tools: { register: (d: ToolDefinition) => (tools.push(d), () => {}) }, subagents: {},
+    workingDirectory: { get: () => root }, webServer: { register: () => () => {} },
+    effect: (fn: () => unknown) => fn(), provide: () => {}, get: () => undefined,
+  } as unknown as PluginCtx
+  apply(ctx)
+  const call = (name: string, args: unknown) => tools.find((t) => t.name === name)!.execute(args as never, exec)
+  await call('guardian_init', { text: '1. A' })
+  await assert.rejects(call('guardian_add_task', { title: '   ', description: 'd', requirementIds: ['R01'] }), /must not be empty/)
+  await assert.rejects(call('guardian_add_task', { title: 't', description: '', requirementIds: ['R01'] }), /must not be empty/)
+  await call('guardian_update_requirement', { id: 'R01', status: 'done', note: 'keep' })
+  assert.match(String(await call('guardian_status', {})), /\(note: keep\)/)
+  await call('guardian_update_requirement', { id: 'R01', status: 'done', note: '' })
+  assert.doesNotMatch(String(await call('guardian_status', {})), /\(note:/)
 })
 
 test('guardian_update_requirement rejects a non-string note and keeps the requirement untouched', async () => {
