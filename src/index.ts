@@ -5,7 +5,7 @@ import { createSpawnRunner } from './orchestrator.js'
 import { RequirementGuardian } from './service.js'
 import { registerTools } from './tools.js'
 
-export const name = 'dsh-requirement-guardian'
+export const name = 'dsh-schopfloor'
 // userQuestions — не в списке: берётся через ctx.get при отмене, без него плагин работает, а отмена отклоняется.
 export const inject = ['tools', 'subagents', 'workingDirectory', 'webServer']
 

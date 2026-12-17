@@ -18,8 +18,17 @@ test('withProjectLock serialises writers and removes the lock file', async () =>
     await sleep(40)
     events.push('first-end')
   })
-  await sleep(5)
-  const held = await readFile(path, 'utf8')
+  let held = ''
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    try {
+      held = await readFile(path, 'utf8')
+      break
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+      await sleep(5)
+    }
+  }
+  assert.notEqual(held, '')
   const second = withProjectLock(root, async () => { events.push('second') })
   await Promise.all([first, second])
   assert.deepEqual(events, ['first-start', 'first-end', 'second'])

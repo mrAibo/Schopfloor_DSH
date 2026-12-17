@@ -150,7 +150,7 @@ export function registerHttp(ctx: PluginCtx, guardian: RequirementGuardian): voi
       path: '/guardian/api/state',
       handler: createStateHandler(guardian, resolver),
     }),
-    'dsh-requirement-guardian: /guardian/api/state',
+    'dsh-schopfloor: /guardian/api/state',
   )
   ctx.effect(
     () => ctx.webServer.register({
@@ -158,6 +158,6 @@ export function registerHttp(ctx: PluginCtx, guardian: RequirementGuardian): voi
       path: '/guardian/api/events',
       handler: createEventsHandler(guardian, resolver),
     }),
-    'dsh-requirement-guardian: /guardian/api/events',
+    'dsh-schopfloor: /guardian/api/events',
   )
 }

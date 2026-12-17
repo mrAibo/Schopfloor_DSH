@@ -54,7 +54,7 @@ const text = (description: string) => ({ type: 'string', description })
 
 export function registerTools(ctx: PluginCtx, guardian: RequirementGuardian, runner: TaskRunner): void {
   const rootOf = (exec: ToolExec): string => {
-    if (!exec.agent) throw new GuardianError('INVALID_ARGUMENT', 'Guardian tools need a calling agent.')
+    if (!exec.agent) throw new GuardianError('INVALID_ARGUMENT', 'Schopfloor tools need a calling agent.')
     const root = findProjectRoot(ctx.workingDirectory.get(exec.agent.session))
     guardian.rememberSession(exec.agent.session.id, root)
     return root
@@ -101,7 +101,7 @@ export function registerTools(ctx: PluginCtx, guardian: RequirementGuardian, run
     tool('guardian_update_requirement', 'Set a requirement status: open, in-progress, done or cancelled. Only you change statuses; finished tasks and acceptance reports never do. cancelled needs the user to confirm in a dialog.',
       { id: text('Requirement ID, e.g. R02.'), status: { type: 'string', enum: [...REQUIREMENT_STATUSES], description: 'New status.' }, note: text('Optional note.') }, ['id', 'status'],
       async (a, exec, root) => (await decideRequirementStatus(guardian, root, { id: need(a.id, 'id'), status: a.status, note: a.note === undefined ? undefined : need(a.note, 'note') }, ctx.get('userQuestions') as UserQuestionsLike | undefined, exec)).message),
-    tool('guardian_blind_accept', 'Start a blind acceptance review: a fresh subagent in the read-only guardian-auditor preset gets only the original requirements text and the project path, and reports mismatches. Its rights are limited to read, glob and grep inside the project (no .dsh/, no edits, no guardian_* tools). Waits for the report; it changes no statuses.', {}, [],
+    tool('guardian_blind_accept', 'Start a blind acceptance review: a fresh subagent in the read-only schopfloor-auditor preset gets only the original requirements text and the project path, and reports mismatches. Its rights are limited to read, glob and grep inside the project (no .dsh/, no edits, no guardian_* tools). Waits for the report; it changes no statuses.', {}, [],
       async (_a, exec, root) => {
         const r = await runBlindAcceptance(guardian, runner, root, exec)
         return r ? `Blind acceptance report:\n${r.report}` : 'No manifest yet. Call guardian_init first.'
@@ -115,5 +115,5 @@ export function registerTools(ctx: PluginCtx, guardian: RequirementGuardian, run
         return formatStatus(r.state) + alive + lost
       }),
   ]
-  for (const def of defs) ctx.effect(() => ctx.tools.register(def), `dsh-requirement-guardian: ${def.name}`)
+  for (const def of defs) ctx.effect(() => ctx.tools.register(def), `dsh-schopfloor: ${def.name}`)
 }

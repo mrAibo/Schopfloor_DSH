@@ -61,7 +61,7 @@ export function createSpawnRunner(
     if (!exec.agent) throw new Error('Starting a subagent requires a calling agent.')
     if (agentOptions) {
       const route = [agentOptions.provider, agentOptions.model].filter(Boolean).join('/') || 'DSH default'
-      log?.(`dsh-requirement-guardian: ${role} subagent model: ${route}`)
+      log?.(`dsh-schopfloor: ${role} subagent model: ${route}`)
     }
     const act = await subagents.startActivation({
       provider: 'spawn', label, signal: exec.signal, delivery,

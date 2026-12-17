@@ -4,7 +4,7 @@ import type { AgentLike, AgentPresetsLike, SessionLike } from './dsh.js'
 import { findProjectRoot } from './store.js'
 
 /** Agent preset used only for the blind acceptance auditor. */
-export const AUDITOR_PRESET = 'guardian-auditor'
+export const AUDITOR_PRESET = 'schopfloor-auditor'
 /** The only tools available to the auditor; everything else is denied here. */
 export const AUDITOR_TOOLS = ['read', 'glob', 'grep'] as const
 
@@ -152,6 +152,6 @@ export function apply(ctx: AuditorGuardCtx): void {
     () => ctx.tools.guard((exec) =>
       isAuditorExec(exec, ctx.agentPresets) ? checkAuditorTool(exec, dirsFor(exec)) : undefined,
     ),
-    'dsh-requirement-guardian: auditor rights guard',
+    'dsh-schopfloor: auditor rights guard',
   )
 }

@@ -93,7 +93,7 @@ test('auditor plugin registers the guard for the agent working directory', async
   assert.match(guard(exec('write', { file_path: 'x' })) ?? '', /read-only/)
 })
 
-test('guard allows other agents and restricts only the guardian-auditor preset', async () => {
+test('guard allows other agents and restricts only the schopfloor-auditor preset', async () => {
   const root = await makeProject()
   let registered: ((exec: AuditToolExec) => string | undefined) | undefined
   const ctx: AuditorGuardCtx = {
@@ -129,7 +129,7 @@ test('guard allows other agents and restricts only the guardian-auditor preset',
   assert.equal(guard({ name: 'write', arguments: {} }), undefined)
 })
 
-test('blind acceptance requests the guardian-auditor preset and task runs do not', async () => {
+test('blind acceptance requests the schopfloor-auditor preset and task runs do not', async () => {
   const specs: Array<{ request?: { agentPreset?: string } }> = []
   const subagents: SubagentsLike = {
     async startActivation(spec) {
@@ -166,12 +166,13 @@ test('per-role model configuration is sent as agentOptions only to the matching 
   })
 })
 
-test('package and patch declare the restricted guardian-auditor preset and guard export', async () => {
+test('package and patch declare the restricted schopfloor-auditor preset and guard export', async () => {
   const patch = await readFile(new URL('../cordis.patch.yml', import.meta.url), 'utf8')
-  const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')) as { exports: Record<string, string> }
-  assert.match(patch, /id:\s+preset-guardian-auditor[\s\S]*?name:\s+'@deepseek-ai\/dsh-agent-preset'/)
-  assert.match(patch, /id:\s+guardian-auditor\s*\n/)
-  assert.match(patch, /name:\s+'dsh-requirement-guardian\/auditor'/)
+  const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')) as { name: string; exports: Record<string, string> }
+  assert.equal(pkg.name, 'dsh-schopfloor')
+  assert.match(patch, /id:\s+preset-schopfloor-auditor[\s\S]*?name:\s+'@deepseek-ai\/dsh-agent-preset'/)
+  assert.match(patch, /id:\s+schopfloor-auditor\s*\n/)
+  assert.match(patch, /name:\s+'dsh-schopfloor\/auditor'/)
   assert.match(patch, /read:\s+true/)
   assert.match(patch, /readImage:\s+false/)
   assert.match(patch, /write:\s+false/)

@@ -1,27 +1,27 @@
-// Вкладка «Guardian» в правой панели DSH. Классический скрипт: React берётся у хоста.
+// Вкладка «Schopfloor» в правой панели DSH. Классический скрипт: React берётся у хоста.
 window.__ModuleLoader__.load({
-  id: 'dsh-requirement-guardian',
+  id: 'dsh-schopfloor',
   factory(require) {
     const React = require('react')
     const h = React.createElement
-    const TAB_ID = 'dsh-requirement-guardian:panel'
+    const TAB_ID = 'dsh-schopfloor:panel'
     const STREAM_PATH = '/guardian/api/events'
 
     const T = {
       en: {
-        title: 'Guardian', desc: 'Requirements, tasks and acceptance progress', progress: (n, m) => `${n} of ${m} done`,
+        title: 'Schopfloor', desc: 'Requirements, tasks and acceptance progress', progress: (n, m) => `${n} of ${m} done`,
         tasks: 'Tasks', none: 'No tasks yet', acceptance: 'Blind acceptance', noAcceptance: 'No acceptance report yet',
         connecting: 'Loading…', empty: 'No manifest yet. Ask the model to call guardian_init.', error: 'Cannot load state, retrying…',
         open: 'open', 'in-progress': 'in progress', done: 'done', cancelled: 'cancelled', running: 'running', failed: 'failed', interrupted: 'interrupted',
       },
       zh: {
-        title: 'Guardian', desc: '需求、任务与验收进度', progress: (n, m) => `${m} 项中已完成 ${n} 项`,
+        title: 'Schopfloor', desc: '需求、任务与验收进度', progress: (n, m) => `${m} 项中已完成 ${n} 项`,
         tasks: '任务', none: '暂无任务', acceptance: '盲验收', noAcceptance: '尚未生成验收报告',
         connecting: '加载中…', empty: '尚无需求清单。请让模型调用 guardian_init。', error: '无法加载状态，正在重试…',
         open: '待办', 'in-progress': '进行中', done: '已完成', cancelled: '已取消', running: '运行中', failed: '失败', interrupted: '已中断',
       },
       ru: {
-        title: 'Guardian', desc: 'Требования, задачи и ход приёмки', progress: (n, m) => `${n} из ${m} готово`,
+        title: 'Schopfloor', desc: 'Требования, задачи и ход приёмки', progress: (n, m) => `${n} из ${m} готово`,
         tasks: 'Задачи', none: 'Задач пока нет', acceptance: 'Слепая приёмка', noAcceptance: 'Отчёт о приёмке ещё не готов',
         connecting: 'Загрузка…', empty: 'Манифеста пока нет. Попросите модель вызвать guardian_init.', error: 'Не удалось загрузить состояние, повтор…',
         open: 'открыто', 'in-progress': 'в работе', done: 'готово', cancelled: 'отменено', running: 'выполняется', failed: 'ошибка', interrupted: 'прервано',
@@ -186,9 +186,9 @@ window.__ModuleLoader__.load({
         ctx.inject(['sidebarRightTabs'], (inj) => {
           const tabs = inj.get ? inj.get('sidebarRightTabs') : ctx.sidebarRightTabs
           return tabs.register({
-            id: TAB_ID, kind: 'guardian', priority: 'extension',
+            id: TAB_ID, kind: 'schopfloor', priority: 'extension',
             title: () => dict(locale).title,
-            guide: [{ id: 'guardian', order: 100, title: () => dict(locale).title, description: () => dict(locale).desc }],
+            guide: [{ id: 'schopfloor', order: 100, title: () => dict(locale).title, description: () => dict(locale).desc }],
           })
         })
         ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register(

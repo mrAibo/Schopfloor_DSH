@@ -1,5 +1,5 @@
 <!-- autopilot:start -->
-# dsh-requirement-guardian
+# dsh-schopfloor
 
 Плагин DeepSeek Harness (Cordis): манифест требований, задачи в изолированных субагентах, «слепая приёмка» и компактный виджет в боковой панели.
 
@@ -22,18 +22,19 @@ dsh --profile <имя> --dump-config               # слой плагина в�
 - `src/store.ts` + `src/parser.ts` — состояние в `.dsh/guardian-state.json` и разбор нумерованного брифа; `src/service.ts` — `ctx.requirementGuardian`.
 - `src/lock.ts` — межпроцессный lock состояния (`.dsh/guardian-state.lock`), `src/validation.ts` — схема состояния и лимиты полей.
 - `src/orchestrator.ts` — задачи в субагентах и слепая приёмка; `src/gates.ts` — условия отмены и приёмки.
-- `src/auditor.ts` — guard прав аудитора; preset `guardian-auditor` объявлен строкой `preset-guardian-auditor` в `cordis.patch.yml`.
+- `src/auditor.ts` — guard прав аудитора; preset `schopfloor-auditor` объявлен строкой `preset-schopfloor-auditor` в `cordis.patch.yml`.
 - `client.js` — вкладка в `sidebar.right` (подписи en/zh/ru зашиты в файл); `src/http.ts` — HTTP-роуты для неё.
-- `cordis.patch.yml` + `skills/requirement-guardian/` — подключение Skill через `@deepseek-ai/dsh-skill-filesystem`.
+- `cordis.patch.yml` + `skills/schopfloor/` — подключение Skill `schopfloor` через `@deepseek-ai/dsh-skill-filesystem`.
 - `awesome-dsh-plugin-entry.yml` — запись для каталога; `.github/workflows/ci.yml` — CI (Node 22 и 24).
+- Пользовательские имена: npm-пакет `dsh-schopfloor`, вкладка `Schopfloor`, Skill `schopfloor`; технические `guardian_*`, файл `.dsh/guardian-state.json` и сервис `ctx.requirementGuardian` сохранены для совместимости.
 
 ## Подводные камни
 
 - `lib/` — результат сборки, тесты гоняются по нему: перед `node --test` нужен `npm run build`.
 - `client.js` не проходит через `tsc`: его синтаксис проверяет `npm run check:client` (`node --check`), и он же входит в `npm run check` и CI.
 - `docs/` входит в npm-пакет (чтобы ссылка из README на `docs/install-check.md` работала в тарболе); состав пакета проверяется через `npm pack --dry-run`, в том числе в CI.
-- Вживую проверены (headless DSH 0.2.2-rc.1, временный профиль, реальные модели): `guardian_init`, `guardian_blind_accept`, preset `guardian-auditor` и его guard — попытки аудитора вызвать `write`, `pwsh` и `guardian_update_requirement` отклонены; `guardian_add_task` запустил субагента с отдельной моделью (`models.task`), субагент создал файл и затем получил внешний 429 от провайдера. Вкладка, диалог отмены, загрузка Skill, состояние после перезапуска и установка `.tgz` проверены только юнит-тестами и моками.
-- Guard аудитора срабатывает только для агента с пресетом `guardian-auditor` (живой `composedPreset`, затем записанный в сессии `presetForSession`); у остальных агентов инструменты не ограничиваются. Права задаёт guard, промпт — лишь дополнение.
+- Вживую проверены (headless DSH 0.2.2-rc.1, временный профиль, реальные модели): `guardian_init`, `guardian_blind_accept`, preset `schopfloor-auditor` и его guard — попытки аудитора вызвать `write`, `pwsh` и `guardian_update_requirement` отклонены; `guardian_add_task` запустил субагента с отдельной моделью (`models.task`), субагент создал файл и затем получил внешний 429 от провайдера. Вкладка (до переименования — Guardian) проверена вживую в DSH Desktop 0.2.3-alpha.4: открытие из правой панели, обновление по SSE после `guardian_init` и `guardian_update_requirement`. После переименования установить `dsh-schopfloor` в desktop-профиль не удалось из-за существующей проблемы профиля с `dsh-mobile-plugin`; новые имена проверены юнит-тестами. Диалог отмены, загрузка Skill, состояние после перезапуска в GUI и установка `.tgz` проверены только юнит-тестами и моками.
+- Guard аудитора срабатывает только для агента с пресетом `schopfloor-auditor` (живой `composedPreset`, затем записанный в сессии `presetForSession`); у остальных агентов инструменты не ограничиваются. Права задаёт guard, промпт — лишь дополнение.
 - Модели субагентов задаются в конфиге плагина: `models.task` и `models.auditor` (`provider`, `model`, `reasoningEffort`, `maxTokens`) уходят в DSH как `agentOptions`; неизвестные роли/поля отклоняются при активации.
 - Запись состояния идёт под файловым lock на проект; после захвата проверяется `revision` (CAS), конфликт даёт `REVISION_CONFLICT`. Просроченный lock перехватывается только через sidecar `.reclaim`, чтобы два ожидающих не удалили свежий lock друг друга. `guardian_resume` оставляет `running` только задачи этого процесса, остальные помечает `interrupted`.
 - Вкладка слушает SSE `/guardian/api/events`; HTTP-роуты только для `GET`, своей аутентификации не добавляют и опираются на локальную границу `webServer` DSH.
@@ -41,7 +42,7 @@ dsh --profile <имя> --dump-config               # слой плагина в�
 - В Windows-песочнице DSH `npm run check` может падать на `spawn EPERM` в `node --test` — это ограничение песочницы, а не кода; там запускайте собранные тесты напрямую: `node lib/<name>.test.js`.
 - `guardian_init` с `replace` архивирует старый манифест в `.dsh/guardian-archive/`; номера задач после него идут с T01, поздний результат старого субагента отбрасывается по childId.
 - Статусы требований ставит только модель (`guardian_update_requirement`); задача и слепая приёмка их не меняют. Отмена требует диалога через `userQuestions`.
-- Аудитор запускается с `agentPreset: 'guardian-auditor'` (только `audit`, не задачи). Права задаёт guard `dsh-requirement-guardian/auditor`: только `read`/`glob`/`grep`, пути внутри корня проекта, `.dsh/` и `~`-пути запрещены, при неопределённом корне запрещено всё. Промпт — только дополнительная инструкция. Нужен DSH >= 0.2.2-rc.1.
+- Аудитор запускается с `agentPreset: 'schopfloor-auditor'` (только `audit`, не задачи). Права задаёт guard `dsh-schopfloor/auditor`: только `read`/`glob`/`grep`, пути внутри корня проекта, `.dsh/` и `~`-пути запрещены, при неопределённом корне запрещено всё. Промпт — только дополнительная инструкция. Нужен DSH >= 0.2.2-rc.1.
 - Промпт аудитора не должен содержать слов «task/status» — это проверяет тест.
 - `.claude/` и `brief.md` в корне — не часть пакета.
 

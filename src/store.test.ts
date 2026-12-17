@@ -38,6 +38,11 @@ test('findProjectRoot: nearest .git ancestor, else cwd', async () => {
   await mkdir(join(root, 'a', 'b'), { recursive: true })
   assert.equal(findProjectRoot(join(root, 'a', 'b')), root)
 })
+test('findProjectRoot falls back to the working directory when no .git exists', async () => {
+  const root = await tmp()
+  await mkdir(join(root, 'a', 'b'), { recursive: true })
+  assert.equal(findProjectRoot(join(root, 'a', 'b')), join(root, 'a', 'b'))
+})
 test('save retries rename on EPERM and succeeds', async () => {
   const root = await tmp()
   let calls = 0
