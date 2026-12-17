@@ -1,6 +1,6 @@
 import type { AgentOptions, SubagentsLike, ToolExec } from './dsh.js'
 import type { RoleModels } from './config.js'
-import type { RequirementGuardian } from './service.js'
+import { GuardianError, type RequirementGuardian } from './service.js'
 import type { Requirement, Task } from './types.js'
 import { AUDITOR_PRESET } from './auditor.js'
 import { LIMITS } from './validation.js'
@@ -11,9 +11,9 @@ export interface RunHandle { childId: string; result: Promise<RunResult> }
 /** Единственная точка запуска субагентов: сюда позже встают волны и параллелизм. */
 export interface TaskRunner {
   /** Задача: инструмент возвращается сразу, родитель получает уведомление DSH о завершении. */
-  run(task: Task, prompt: string, exec: ToolExec): Promise<RunHandle>
+  run(task: Task, prompt: string, exec: ToolExec, cwd?: string): Promise<RunHandle>
   /** Слепая приёмка: инструмент ждёт отчёт. */
-  audit(prompt: string, exec: ToolExec): Promise<RunHandle>
+  audit(prompt: string, exec: ToolExec, cwd?: string): Promise<RunHandle>
 }
 
 const SUMMARY_LIMIT = 600
@@ -57,6 +57,7 @@ export function createSpawnRunner(
     delivery: 'parent' | 'caller',
     agentPreset?: string,
     agentOptions?: AgentOptions,
+    cwd?: string,
   ): Promise<RunHandle> => {
     if (!exec.agent) throw new Error('Starting a subagent requires a calling agent.')
     if (agentOptions) {
@@ -70,6 +71,7 @@ export function createSpawnRunner(
         parent: exec.agent,
         ...(agentPreset ? { agentPreset } : {}),
         ...(agentOptions ? { agentOptions } : {}),
+        ...(cwd ? { cwd } : {}),
       },
     })
     const result = act.result.then((r): RunResult => {
@@ -79,58 +81,55 @@ export function createSpawnRunner(
     return { childId: act.childId, result }
   }
   return {
-    run: (task, prompt, exec) => start('task', `${task.id} ${task.title}`, prompt, exec, 'parent', undefined, models.task),
-    audit: (prompt, exec) => start('auditor', 'Blind acceptance', prompt, exec, 'caller', AUDITOR_PRESET, models.auditor),
+    run: (task, prompt, exec, cwd) => start('task', `${task.id} ${task.title}`, prompt, exec, 'parent', undefined, models.task, cwd),
+    audit: (prompt, exec, cwd) => start('auditor', 'Blind acceptance', prompt, exec, 'caller', AUDITOR_PRESET, models.auditor, cwd),
   }
 }
 
 /**
- * Создаёт задачу, запускает субагента и только после успешного старта переводит её `open`-требования
- * в `in-progress`. По завершении ставит задаче `done`/`failed`, статусы требований не меняет (G06).
+ * Создаёт задачу с требованиями и запускает субагента. По завершении ставит задаче `done`/`failed`,
+ * не меняя статусы требований (G06). При сбое запуска требования возвращаются в `open`.
  */
 export async function launchTask(
   guardian: RequirementGuardian, runner: TaskRunner, root: string,
   input: { title: string; description: string; requirementIds: string[] }, exec: ToolExec,
 ): Promise<Task> {
-  const task = await guardian.addTask(root, input, { markRequirements: false })
+  const { task, requirements: reqs, promotedIds, manifestCreatedAt } = await guardian.addTaskWithRequirements(root, input)
   guardian.markTaskLive(root, task.id, task.createdAt)
-  let handle: RunHandle | undefined
+  let handle: RunHandle
   try {
     const state = await guardian.status(root)
-    if (!state || !state.tasks.some((t) => t.id === task.id && t.createdAt === task.createdAt))
+    if (!state || state.createdAt !== manifestCreatedAt || !state.tasks.some((t) => t.id === task.id && t.createdAt === task.createdAt))
       throw new Error(`Task ${task.id} was replaced before its subagent started; nothing was launched.`)
-    const reqs = state.requirements.filter((r) => task.requirementIds.includes(r.id))
-    handle = await runner.run(task, buildTaskPrompt(task, reqs), exec)
-    // Attach a handler immediately: the subagent is already live even if linking its childId fails.
-    void handle.result.catch(() => undefined)
-    let withChild: Task
-    try {
-      withChild = await guardian.startTask(root, task.id, handle.childId, { createdAt: task.createdAt })
-    } catch (e) {
-      if ((e as { code?: string }).code === 'UNKNOWN_TASK') {
-        throw new Error(
-          `Task ${task.id} started subagent ${handle.childId}, but the manifest was replaced before the task could be recorded. Its result will be ignored.`,
-          { cause: e },
-        )
-      }
-      throw e
-    }
-    const mine = { childId: handle.childId } // поздний результат старого субагента не должен попасть в новую T01 после replace
-    handle.result
-      .then((r) => guardian.updateTask(root, task.id, r.ok
-        ? { status: 'done', summary: shorten(r.text) }
-        : { status: 'failed', error: r.error ? shorten(r.error, LIMITS.taskError) : undefined, summary: shorten(r.text) }, mine))
-      .catch((e: Error) => guardian.updateTask(root, task.id, { status: 'failed', error: shorten(e.message, LIMITS.taskError) }, mine))
-      .catch(() => undefined) // shortcut: если и запись не удалась, задачу подберёт guardian_resume.
-      .finally(() => guardian.releaseTask(root, task.id, task.createdAt))
-    return withChild
+    handle = await runner.run(task, buildTaskPrompt(task, reqs), exec, root)
   } catch (e) {
     guardian.releaseTask(root, task.id, task.createdAt)
-    // Best effort only: after a replace this update also fails; the original error must win.
-    // The launch never succeeded, so this task did not move any requirement to in-progress.
-    await guardian.updateTask(
-      root, task.id, { status: 'failed', error: shorten(e instanceof Error ? e.message : String(e), LIMITS.taskError) }, { createdAt: task.createdAt },
-    ).catch(() => undefined)
+    await guardian.failTaskStart(
+      root, task.id, task.createdAt, shorten(e instanceof Error ? e.message : String(e), LIMITS.taskError), promotedIds,
+    ).catch(() => undefined) // Best effort: after replace the old task is gone; the original error must win.
+    throw e
+  }
+  // Результат привязываем к createdAt и task.id, а не только к childId: даже если запись childId не прошла,
+  // завершение субагента всё равно должно закрыть задачу. Поздний результат после replace отбрасывается.
+  const mine = { createdAt: task.createdAt }
+  const donePromise = handle.result
+    .then((r) => guardian.updateTask(root, task.id, r.ok
+      ? { childId: handle.childId, status: 'done', summary: shorten(r.text) }
+      : { childId: handle.childId, status: 'failed', error: r.error ? shorten(r.error, LIMITS.taskError) : undefined, summary: shorten(r.text) }, mine))
+    .catch((e: Error) => guardian.updateTask(root, task.id, { childId: handle.childId, status: 'failed', error: shorten(e.message, LIMITS.taskError) }, mine))
+    .catch(() => undefined) // если и запись не удалась, задачу подберёт guardian_resume.
+    .finally(() => guardian.releaseTask(root, task.id, task.createdAt))
+  try {
+    return await guardian.updateTask(root, task.id, { childId: handle.childId }, { createdAt: task.createdAt })
+  } catch (e) {
+    if (e instanceof GuardianError && e.code === 'UNKNOWN_TASK') {
+      guardian.releaseTask(root, task.id, task.createdAt)
+      throw new Error(
+        `Task ${task.id} started subagent ${handle.childId}, but the manifest was replaced before the task could be recorded. Its result will be ignored.`,
+        { cause: e },
+      )
+    }
+    void donePromise
     throw e
   }
 }
@@ -139,10 +138,14 @@ export async function launchTask(
 export async function runBlindAcceptance(guardian: RequirementGuardian, runner: TaskRunner, root: string, exec: ToolExec) {
   const state = await guardian.status(root)
   if (!state) return undefined
-  const handle = await runner.audit(buildAuditPrompt(state.sourceText, root), exec)
+  const manifestCreatedAt = state.createdAt
+  const handle = await runner.audit(buildAuditPrompt(state.sourceText, root), exec, root)
   const r = await handle.result
-  const report = shorten(r.ok ? r.text : `Acceptance review failed: ${r.error ?? 'unknown error'}\n${r.text}`.trim(), LIMITS.acceptanceReport)
+  const report = shorten(
+    r.ok ? (r.text || 'No output returned by acceptance reviewer.') : `Acceptance review failed: ${r.error ?? 'unknown error'}\n${r.text}`.trim(),
+    LIMITS.acceptanceReport,
+  )
   const entry = { at: new Date().toISOString(), report, childId: handle.childId }
-  await guardian.setAcceptance(root, entry)
+  await guardian.setAcceptance(root, entry, { expectManifestCreatedAt: manifestCreatedAt })
   return { ...entry, ok: r.ok }
 }

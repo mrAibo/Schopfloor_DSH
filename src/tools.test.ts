@@ -79,6 +79,22 @@ test('cancelled without a manifest rejects NO_MANIFEST without writing or openin
   await assert.rejects(readFile(join(root, '.dsh', 'guardian-state.json'), 'utf8'), { code: 'ENOENT' })
 })
 
+test('cancelled requirement is not changed when the manifest is replaced during the dialog', async () => {
+  const { g, root } = await setup()
+  const ask: UserQuestionsLike = {
+    async ask() {
+      await g.init(root, '1. Fresh', { replace: true })
+      return { answers: [{ id: 'cancel', selected: ['Yes'] }] }
+    },
+  }
+  await assert.rejects(
+    decideRequirementStatus(g, root, { id: 'R01', status: 'cancelled' }, ask, exec),
+    { code: 'UNKNOWN_REQUIREMENT', message: /Manifest was replaced before status update/ },
+  )
+  const s = (await g.status(root))!
+  assert.deepEqual([s.requirements[0]?.text, s.requirements[0]?.status], ['Fresh', 'open'])
+})
+
 test('apply registers all seven tools and provides ctx.requirementGuardian', () => {
   const tools: ToolDefinition[] = [], provided: Record<string, unknown> = {}, routes: string[] = []
   const ctx = {
@@ -132,4 +148,15 @@ test('guardian_update_requirement rejects a non-string note and keeps the requir
   await assert.rejects(call('guardian_update_requirement', { id: 'R01', status: 'done', note: { a: 1 } }), /"note" must be a string/)
   assert.doesNotMatch(String(await call('guardian_status', {})), /object Object|\[done\]/)
   assert.match(String(await call('guardian_update_requirement', { id: 'R01', status: 'done', note: 'ok' })), /R01 is now done/)
+  await call('guardian_update_requirement', { id: 'R01', status: 'done', note: '' })
+  const state = JSON.parse(await readFile(join(root, '.dsh', 'guardian-state.json'), 'utf8')) as { requirements: { note?: string }[] }
+  assert.equal(state.requirements[0]?.note, undefined)
+  await assert.rejects(
+    call('guardian_add_task', { title: '   ', description: 'd', requirementIds: ['R01'] }),
+    /"title" must not be empty/,
+  )
+  await assert.rejects(
+    call('guardian_add_task', { title: 't', description: '   ', requirementIds: ['R01'] }),
+    /"description" must not be empty/,
+  )
 })

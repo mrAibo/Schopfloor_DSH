@@ -130,7 +130,7 @@ test('guard allows other agents and restricts only the schopfloor-auditor preset
 })
 
 test('blind acceptance requests the schopfloor-auditor preset and task runs do not', async () => {
-  const specs: Array<{ request?: { agentPreset?: string } }> = []
+  const specs: Array<{ request?: { agentPreset?: string; cwd?: string } }> = []
   const subagents: SubagentsLike = {
     async startActivation(spec) {
       specs.push(spec)
@@ -139,10 +139,13 @@ test('blind acceptance requests the schopfloor-auditor preset and task runs do n
   }
   const runner = createSpawnRunner(subagents)
   const exec: ToolExec = { agent: { session: { id: 's' } }, signal: new AbortController().signal }
-  await runner.audit('audit prompt', exec)
+  const cwd = '/work/proj'
+  await runner.audit('audit prompt', exec, cwd)
   assert.equal(specs[0]?.request?.agentPreset, AUDITOR_PRESET)
-  await runner.run({ id: 'T01', title: 'task' } as Task, 'task prompt', exec)
+  assert.equal(specs[0]?.request?.cwd, cwd)
+  await runner.run({ id: 'T01', title: 'task' } as Task, 'task prompt', exec, cwd)
   assert.equal(specs[1]?.request?.agentPreset, undefined)
+  assert.equal(specs[1]?.request?.cwd, cwd)
 })
 
 test('per-role model configuration is sent as agentOptions only to the matching role', async () => {

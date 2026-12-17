@@ -142,14 +142,20 @@ export class RequirementGuardian {
     })
   }
 
-  setRequirementStatus(root: string, id: string, status: RequirementStatus, note?: string): Promise<Requirement> {
+  setRequirementStatus(
+    root: string, id: string, status: RequirementStatus, note?: string,
+    opts: { expectManifestCreatedAt?: string } = {},
+  ): Promise<Requirement> {
     return this.mutate(root, (state) => {
+      if (opts.expectManifestCreatedAt !== undefined && state.createdAt !== opts.expectManifestCreatedAt)
+        throw new GuardianError('UNKNOWN_REQUIREMENT', `Manifest was replaced before status update for ${id}.`)
       const nextStatus = validateRequirementStatus(status)
       const nextNote = validateNote(note)
       const req = state.requirements.find((r) => r.id === id)
       if (!req) throw new GuardianError('UNKNOWN_REQUIREMENT', `Unknown requirement ID: ${id}.`)
       req.status = nextStatus
-      if (nextNote !== undefined) req.note = nextNote
+      if (nextNote === '') delete req.note
+      else if (nextNote !== undefined) req.note = nextNote
       req.updatedAt = now()
       return { ...req }
     })
@@ -157,10 +163,15 @@ export class RequirementGuardian {
 
   /**
    * Новая задача `running`; её `open`-требования → `in-progress` (остальные статусы не трогаем).
-   * `launchTask` передаёт `markRequirements: false`: статус меняется только после успешного старта
-   * субагента (`startTask`), чтобы сорвавшийся `runner.run` не оставлял требования `in-progress`.
    */
-  addTask(root: string, input: { title: string; description: string; requirementIds: string[] }, opts: { markRequirements?: boolean } = {}): Promise<Task> {
+  async addTask(root: string, input: { title: string; description: string; requirementIds: string[] }): Promise<Task> {
+    return (await this.addTaskWithRequirements(root, input)).task
+  }
+
+  /** Как `addTask`, но атомарно возвращает требования, `promotedIds` и `createdAt` манифеста для запуска без гонок. */
+  addTaskWithRequirements(
+    root: string, input: { title: string; description: string; requirementIds: string[] },
+  ): Promise<{ task: Task; requirements: Requirement[]; promotedIds: string[]; manifestCreatedAt: string }> {
     return this.mutate(root, (state) => {
       const clean = validateTaskFields(input)
       checkGates(state, { type: 'addTask', requirementIds: clean.requirementIds })
@@ -169,27 +180,38 @@ export class RequirementGuardian {
         id: formatId('T', nextNumber(state.tasks.map((t) => t.id))), title: clean.title, description: clean.description,
         requirementIds: [...clean.requirementIds], status: 'running', createdAt: at, updatedAt: at,
       }
-      if (opts.markRequirements !== false) {
-        for (const r of state.requirements) if (task.requirementIds.includes(r.id) && r.status === 'open') { r.status = 'in-progress'; r.updatedAt = at }
+      const promotedIds: string[] = []
+      const requirements: Requirement[] = []
+      for (const r of state.requirements) {
+        if (!task.requirementIds.includes(r.id)) continue
+        if (r.status === 'open') {
+          r.status = 'in-progress'
+          r.updatedAt = at
+          promotedIds.push(r.id)
+        }
+        requirements.push({ ...r })
       }
       state.tasks.push(task)
-      return { ...task }
+      return { task: { ...task }, requirements, promotedIds, manifestCreatedAt: state.createdAt }
     })
   }
 
-  /** Запуск субагента удался: сохраняет `childId` и переводит `open`-требования задачи в `in-progress`. */
-  startTask(root: string, id: string, childId: string, expect: Partial<Pick<Task, 'createdAt'>> = {}): Promise<Task> {
+  /** Помечает задачу `failed` при сбое запуска и откатывает `promotedIds` в `open`, если их не держат другие `running`-задачи. */
+  failTaskStart(root: string, id: string, createdAt: string, error: string, promotedIds: string[]): Promise<Task> {
     return this.mutate(root, (state) => {
       const task = state.tasks.find((t) => t.id === id)
-      if (!task) throw new GuardianError('UNKNOWN_TASK', `Unknown task ID: ${id}.`)
-      if (expect.createdAt !== undefined && task.createdAt !== expect.createdAt)
+      if (!task || task.createdAt !== createdAt)
         throw new GuardianError('UNKNOWN_TASK', `Task ${id} belongs to a replaced manifest; update dropped.`)
+      const clean = validateTaskPatch({ status: 'failed', error })
+      Object.assign(task, clean, { updatedAt: now() })
       const at = now()
-      task.status = 'running'
-      task.childId = childId
-      task.updatedAt = at
-      for (const r of state.requirements)
-        if (task.requirementIds.includes(r.id) && r.status === 'open') { r.status = 'in-progress'; r.updatedAt = at }
+      const stillRunning = new Set(state.tasks.filter((t) => t.id !== id && t.status === 'running').flatMap((t) => t.requirementIds))
+      for (const r of state.requirements) {
+        if (promotedIds.includes(r.id) && r.status === 'in-progress' && !stillRunning.has(r.id)) {
+          r.status = 'open'
+          r.updatedAt = at
+        }
+      }
       return { ...task }
     })
   }
@@ -214,8 +236,12 @@ export class RequirementGuardian {
   }
 
   /** Статусы требований не меняет (G06). */
-  async setAcceptance(root: string, report: AcceptanceReport): Promise<void> {
-    await this.mutate(root, (state) => { state.acceptance = validateAcceptanceReport(report) })
+  async setAcceptance(root: string, report: AcceptanceReport, opts: { expectManifestCreatedAt?: string } = {}): Promise<void> {
+    await this.mutate(root, (state) => {
+      if (opts.expectManifestCreatedAt !== undefined && state.createdAt !== opts.expectManifestCreatedAt)
+        throw new GuardianError('NO_MANIFEST', 'Manifest was replaced during blind acceptance; report dropped.')
+      state.acceptance = validateAcceptanceReport(report)
+    })
   }
 
   /** Marks a task as having a live subagent in this process; cleared when its result is applied. */
