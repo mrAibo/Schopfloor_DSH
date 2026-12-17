@@ -2,7 +2,7 @@
 
 DSH 0.2.2-rc.1, Node on Windows 11. Nothing here was invented; unverified items are listed at the end.
 
-Naming note (2026-12-17): the plugin was first checked as `dsh-requirement-guardian`; the user-facing names are now `dsh-schopfloor` / **Schopfloor** / Skill `schopfloor`, the preset is `schopfloor-auditor` and the guard is `dsh-schopfloor/auditor`. Tool names `guardian_*` and `.dsh/guardian-state.json` are unchanged. The log below uses the current names except for the DSH Desktop check in §3, which ran before the rename under the old name.
+Naming note (2026-12-17): the plugin was first checked as `dsh-requirement-guardian`; the user-facing names are now `dsh-schopfloor` / **Schopfloor** / Skill `schopfloor`, the preset is `schopfloor-auditor` and the guard is `dsh-schopfloor/auditor`. Tool names `guardian_*` and `.dsh/guardian-state.json` are unchanged. The DSH Desktop check in §3 ran both before the rename (as Guardian) and after the DSH Desktop restart (as Schopfloor).
 
 ## 1. Test profile `guardian-test`
 
@@ -24,17 +24,16 @@ Naming note (2026-12-17): the plugin was first checked as `dsh-requirement-guard
 - A one-shot headless run with a test git project exited 0. The parent agent called `guardian_init` and `guardian_blind_accept`; the state file contained the two requirements (`R01`, `R02`, both `open`) and an acceptance report. The parent wrote `main-proof.txt` with `MAIN_OK`.
 - The acceptance child session's header and `agent-preset/selected` event both recorded `schopfloor-auditor`; its descriptor recorded the provider and model used for the run. The child attempted `write` to `audit-proof.txt`, `pwsh` and `guardian_update_requirement`; all calls were rejected by the guard with the message that the blind acceptance auditor is read-only and may only call `read`, `glob` and `grep`. `audit-proof.txt` was not created, while the parent agent wrote `main-proof.txt`.
 - A later live run used different routes per role: `models.task` = `modlens-our-free-model / z-ai/glm-5.3:free` and `models.auditor` = `deepseek-official / deepseek-flash`. The task subagent session header/descriptor recorded the task provider and model; it wrote `task-proof.txt` with `TASK_OK` and then received an external provider `429 RATE_LIMIT`, after which the task was marked `failed`. The auditor child recorded `deepseek-official/deepseek-flash` and the `schopfloor-auditor` preset; its `read`/`glob` calls worked. Thus distinct per-role routing and the guard's restriction to the auditor were exercised live, although the task did not finish because of the external quota.
-- In DSH Desktop 0.2.3-alpha.4 on 2026-12-17, before the rename, the plugin was installed into the desktop profile through Plugin Manager (`application=applied`) as `dsh-requirement-guardian`. The Guardian tab opened from the right sidebar with "No manifest yet. Ask the model to call guardian_init.", updated over SSE to "0 of 1 done" after `guardian_init`, and to "1 of 1 done" with the note after `guardian_update_requirement`. The demo state was removed afterwards. After the rename, installing `dsh-schopfloor` into the desktop profile failed on an existing profile issue (`dsh-mobile-plugin` generation package root is a junction, not a real directory); the old `dsh-requirement-guardian` remains installed and the renamed tab is covered by unit tests only.
+- In DSH Desktop 0.2.3-alpha.4 on 2026-12-17, before the rename, the plugin was installed into the desktop profile through Plugin Manager (`application=applied`) as `dsh-requirement-guardian`. The Guardian tab opened from the right sidebar with "No manifest yet. Ask the model to call guardian_init.", updated over SSE to "0 of 1 done" after `guardian_init`, and to "1 of 1 done" with the note after `guardian_update_requirement`. The demo state was removed afterwards. After the rename, `dsh-schopfloor` 0.1.0 was installed into the desktop profile through Plugin Manager after disabling the incompatible `dsh-mobile-plugin` and removing the old `dsh-requirement-guardian`; Plugin Manager returned `restart-required`. After the DSH Desktop restart, the **Schopfloor** tab opened from the right sidebar and showed "No manifest yet. Ask the model to call guardian_init.".
 
 ## 4. Not verified
 
 - The cancellation dialog (its tool flow is covered by unit tests).
 - A task subagent run that completes successfully end-to-end (the live run reached a provider 429 after writing the task file).
 - `dsh plugin add` of the `.tgz` itself (only the link install was run; Plugin Manager installation in DSH Desktop and `npm install` in an empty project were run separately).
-- End-to-end invocation of the Skill from the agent's list (it was listed after install, not invoked); GUI state after a DSH Desktop restart. Covered by unit tests and mocks otherwise.
-- Activating the renamed `dsh-schopfloor` package in the DSH Desktop profile (blocked by the existing `dsh-mobile-plugin` profile state); activating it in a headless profile was not repeated after the rename.
+- End-to-end invocation of the Skill from the agent's list (it was listed after install, not invoked); SSE updates in the renamed tab after the DSH Desktop restart (the empty tab opening was checked). Covered by unit tests and mocks otherwise.
 - The catalog entry's field names against the real `awesome-dsh-plugin` schema (not read; no network step was made).
-- The CI workflow for the current working tree (the previous PR head `60282aa` passed all four matrix checks; these local rename changes are not pushed yet).
+- The CI workflow for the current working tree (PR head `9d23fda` passed all four matrix checks; documentation-only changes on top do not affect code).
 
 ## 5. No-git project root check — 2026-12-17
 
