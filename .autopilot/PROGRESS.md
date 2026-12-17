@@ -1,7 +1,7 @@
 <!-- autopilot:progress -->
 # dsh-requirement-guardian — что осталось
 
-Последняя сборка: `.autopilot/2026-12-16-dsh-requirement-guardian/` — плагин собран, тесты зелёные (текущее число — в выводе `npm run check`), слепая приёмка сошлась (25 из 25); 2026-12-17 проверены headless-запуск и guard аудитора.
+Последняя сборка: `.autopilot/2026-12-16-dsh-requirement-guardian/` — плагин собран, тесты зелёные (текущее число — в выводе `npm run check`), слепая приёмка сошлась (25 из 25); 2026-12-17 проверены headless-запуск, guard аудитора, задача субагента и модели по ролям.
 
 ## Договорились — не пересматривать
 
@@ -14,7 +14,7 @@
 
 - Push ветки `fix/repo-review-improvements` и PR #1 сделаны; topic `dsh-plugin` не добавлен — ждёт отдельного вопроса.
 - `npm publish` и PR в `awesome-dsh-plugin` — за пользователем; поля `awesome-dsh-plugin-entry.yml` не сверены со схемой каталога.
-- Живая проверка в DSH: 2026-12-17 в headless-профиле проверены `guardian_init`, `guardian_blind_accept`, preset `guardian-auditor` и guard (попытки `write` и `guardian_update_requirement` отклонены). Не проверены вживую: вкладка Guardian, `guardian_add_task`, диалог отмены, загрузка Skill, состояние после перезапуска, разные модели для task/auditor (в live обе роли шли на `deepseek-flash`) и установка `.tgz`.
+- Живая проверка в DSH: 2026-12-17 в headless-профиле проверены `guardian_init`, `guardian_blind_accept`, preset `guardian-auditor` и guard (попытки `write`, `pwsh` и `guardian_update_requirement` отклонены), а также `guardian_add_task` и разные модели для task/auditor (task — `modlens-our-free-model/z-ai/glm-5.3:free`, auditor — `deepseek-official/deepseek-flash`); задача создала файл и затем получила внешний `429 RATE_LIMIT` от провайдера. Не проверены вживую: вкладка Guardian, диалог отмены, загрузка Skill, состояние после перезапуска и установка `.tgz`.
 - GitHub Actions на сервере ещё не запускались.
 
 ## Известные баги
@@ -31,3 +31,4 @@
 - 2026-12-17 — слепая приёмка запускается в preset `guardian-auditor` с read-only инструментами; guard `dsh-requirement-guardian/auditor` разрешает только `read`/`glob`/`grep` внутри проекта, запрещает `.dsh/` и `~`-пути, отказывает при неопределённом корне; промпт больше не граница прав — по замечанию «закрой последний известный баг».
 - 2026-12-17 — guard применяется только к агенту с пресетом `guardian-auditor` (живой пресет, затем записанный в сессии), чужие агенты сохраняют инструменты; добавлен выбор моделей по ролям `models.task`/`models.auditor` через `agentOptions`; в README явно указано, что старые DSH плагин не установят — по замечанию к предыдущей правке.
 - 2026-12-17 — headless live-прогон подтвердил preset `guardian-auditor` и guard: аудитор не смог вызвать `write` и `guardian_update_requirement`, `audit-proof.txt` не создан; документация обновлена по факту проверки.
+- 2026-12-17 — по внешнему аудиту: межпроцессный lock и CAS по `revision`, `guardian_resume` различает живые и потерянные задачи, строгая проверка состояния и полей с отдельными кодами ошибок, исправлен parser, вкладка переведена на SSE с токенами темы и полным отображением состояния, удалены неиспользуемые `locale/*.json`, CI проверяет установку и импорт tarball, документация и счётчик тестов обновлены.

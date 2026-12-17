@@ -123,6 +123,7 @@ test('resume marks running tasks interrupted', async () => {
   await g.addTask(root, { title: 't', description: 'd', requirementIds: ['R01'] })
   const r = await new RequirementGuardian().resume(root)
   assert.deepEqual(r?.interrupted.map((t) => t.id), ['T01'])
+  assert.deepEqual(r?.live, [])
   assert.equal(r?.state.tasks[0]?.status, 'interrupted')
   assert.equal((await g.status(root))!.tasks[0]?.status, 'interrupted')
   assert.equal(await g.resume(await tmp()), undefined)
@@ -203,4 +204,30 @@ test('runner.run error survives a replace that happens while the subagent is sta
   const s = (await g.status(root))!
   assert.deepEqual(s.tasks, [])
   assert.equal(s.requirements[0]?.text, 'B')
+})
+
+test('resume keeps a task running while its subagent is live in this process', async () => {
+  const g = new RequirementGuardian(), root = await tmp()
+  await g.init(root, '1. A')
+  const f = fakeRunner()
+  const task = await launchTask(g, f.runner, root, { title: 'live', description: 'd', requirementIds: ['R01'] }, exec)
+  const resumed = await g.resume(root)
+  assert.deepEqual(resumed?.live.map((t) => t.id), [task.id])
+  assert.deepEqual(resumed?.interrupted, [])
+  assert.equal(resumed?.state.tasks[0]?.status, 'running')
+  assert.equal((await g.status(root))!.tasks[0]?.status, 'running')
+  f.finish({ ok: true, text: 'finished' })
+  await settle()
+  assert.equal((await g.status(root))!.tasks[0]?.status, 'done')
+  assert.deepEqual((await g.resume(root))?.live, [])
+})
+
+test('requirements reject duplicates and oversized input', async () => {
+  const g = new RequirementGuardian(), root = await tmp()
+  await assert.rejects(g.init(root, '1. Same\n2. same'), { code: 'DUPLICATE_REQUIREMENT' })
+  await assert.rejects(g.init(root, 'x'.repeat(200_001)), { code: 'TEXT_TOO_LONG' })
+  await g.init(root, '1. A')
+  await assert.rejects(g.addRequirements(root, 'a'), { code: 'DUPLICATE_REQUIREMENT' })
+  await assert.rejects(g.addTask(root, { title: '', description: 'd', requirementIds: ['R01'] }), { code: 'EMPTY_TITLE' })
+  await assert.rejects(g.addTask(root, { title: 't', description: 'd', requirementIds: ['R99'] }), { code: 'UNKNOWN_REQUIREMENT' })
 })

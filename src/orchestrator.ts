@@ -3,6 +3,7 @@ import type { RoleModels } from './config.js'
 import type { RequirementGuardian } from './service.js'
 import type { Requirement, Task } from './types.js'
 import { AUDITOR_PRESET } from './auditor.js'
+import { LIMITS } from './validation.js'
 
 export interface RunResult { ok: boolean; text: string; error?: string }
 export interface RunHandle { childId: string; result: Promise<RunResult> }
@@ -92,12 +93,13 @@ export async function launchTask(
   input: { title: string; description: string; requirementIds: string[] }, exec: ToolExec,
 ): Promise<Task> {
   const task = await guardian.addTask(root, input, { markRequirements: false })
-  const state = await guardian.status(root)
-  if (!state || !state.tasks.some((t) => t.id === task.id && t.createdAt === task.createdAt))
-    throw new Error(`Task ${task.id} was replaced before its subagent started; nothing was launched.`)
-  const reqs = state.requirements.filter((r) => task.requirementIds.includes(r.id))
+  guardian.markTaskLive(root, task.id, task.createdAt)
   let handle: RunHandle | undefined
   try {
+    const state = await guardian.status(root)
+    if (!state || !state.tasks.some((t) => t.id === task.id && t.createdAt === task.createdAt))
+      throw new Error(`Task ${task.id} was replaced before its subagent started; nothing was launched.`)
+    const reqs = state.requirements.filter((r) => task.requirementIds.includes(r.id))
     handle = await runner.run(task, buildTaskPrompt(task, reqs), exec)
     // Attach a handler immediately: the subagent is already live even if linking its childId fails.
     void handle.result.catch(() => undefined)
@@ -115,14 +117,20 @@ export async function launchTask(
     }
     const mine = { childId: handle.childId } // поздний результат старого субагента не должен попасть в новую T01 после replace
     handle.result
-      .then((r) => guardian.updateTask(root, task.id, r.ok ? { status: 'done', summary: shorten(r.text) } : { status: 'failed', error: r.error, summary: shorten(r.text) }, mine))
-      .catch((e: Error) => guardian.updateTask(root, task.id, { status: 'failed', error: e.message }, mine))
+      .then((r) => guardian.updateTask(root, task.id, r.ok
+        ? { status: 'done', summary: shorten(r.text) }
+        : { status: 'failed', error: r.error ? shorten(r.error, LIMITS.taskError) : undefined, summary: shorten(r.text) }, mine))
+      .catch((e: Error) => guardian.updateTask(root, task.id, { status: 'failed', error: shorten(e.message, LIMITS.taskError) }, mine))
       .catch(() => undefined) // shortcut: если и запись не удалась, задачу подберёт guardian_resume.
+      .finally(() => guardian.releaseTask(root, task.id, task.createdAt))
     return withChild
   } catch (e) {
+    guardian.releaseTask(root, task.id, task.createdAt)
     // Best effort only: after a replace this update also fails; the original error must win.
     // The launch never succeeded, so this task did not move any requirement to in-progress.
-    await guardian.updateTask(root, task.id, { status: 'failed', error: e instanceof Error ? e.message : String(e) }, { createdAt: task.createdAt }).catch(() => undefined)
+    await guardian.updateTask(
+      root, task.id, { status: 'failed', error: shorten(e instanceof Error ? e.message : String(e), LIMITS.taskError) }, { createdAt: task.createdAt },
+    ).catch(() => undefined)
     throw e
   }
 }
@@ -133,7 +141,7 @@ export async function runBlindAcceptance(guardian: RequirementGuardian, runner: 
   if (!state) return undefined
   const handle = await runner.audit(buildAuditPrompt(state.sourceText, root), exec)
   const r = await handle.result
-  const report = r.ok ? r.text : `Acceptance review failed: ${r.error ?? 'unknown error'}\n${r.text}`.trim()
+  const report = shorten(r.ok ? r.text : `Acceptance review failed: ${r.error ?? 'unknown error'}\n${r.text}`.trim(), LIMITS.acceptanceReport)
   const entry = { at: new Date().toISOString(), report, childId: handle.childId }
   await guardian.setAcceptance(root, entry)
   return { ...entry, ok: r.ok }

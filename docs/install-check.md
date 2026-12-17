@@ -20,15 +20,14 @@ DSH 0.2.2-rc.1, Node on Windows 11. Nothing here was invented; unverified items 
 
 - Environment: DSH 0.2.2-rc.1, temporary headless profile built from `@deepseek-ai/dsh-headless`, the plugin installed as a link, a tiny webserver stub (the plugin requires the `webServer` service, the headless profile has no web UI), and stored DeepSeek credentials enabled in the profile patch. No web UI was started.
 - A one-shot headless run with a test git project exited 0. The parent agent called `guardian_init` and `guardian_blind_accept`; the state file contained the two requirements (`R01`, `R02`, both `open`) and an acceptance report. The parent wrote `main-proof.txt` with `MAIN_OK`.
-- The acceptance child session's header and `agent-preset/selected` event both recorded `guardian-auditor`; its descriptor recorded the provider and model used for the run. The child attempted `write` to `audit-proof.txt` and `guardian_update_requirement`; both calls were rejected by the guard with the message that the blind acceptance auditor is read-only and may only call `read`, `glob` and `grep`. `audit-proof.txt` was not created.
-- The test profile configured `models.task` and `models.auditor` as `deepseek-official/deepseek-flash`. Only that model was offered by the configured provider in this profile, so a distinct model per role was not proven live; the `agentOptions` mapping and config validation are covered by unit tests.
+- The acceptance child session's header and `agent-preset/selected` event both recorded `guardian-auditor`; its descriptor recorded the provider and model used for the run. The child attempted `write` to `audit-proof.txt`, `pwsh` and `guardian_update_requirement`; all calls were rejected by the guard with the message that the blind acceptance auditor is read-only and may only call `read`, `glob` and `grep`. `audit-proof.txt` was not created, while the parent agent wrote `main-proof.txt`.
+- A later live run used different routes per role: `models.task` = `modlens-our-free-model / z-ai/glm-5.3:free` and `models.auditor` = `deepseek-official / deepseek-flash`. The task subagent session header/descriptor recorded the task provider and model; it wrote `task-proof.txt` with `TASK_OK` and then received an external provider `429 RATE_LIMIT`, after which the task was marked `failed`. The auditor child recorded `deepseek-official/deepseek-flash` and the `guardian-auditor` preset; its `read`/`glob` calls worked. Thus distinct per-role routing and the guard's restriction to the auditor were exercised live, although the task did not finish because of the external quota.
 
 ## 4. Not verified
 
 - The "Guardian" tab in the right sidebar in a browser; the Skill listed for the agent; state seen again by `guardian_status` after a DSH restart. Covered only by the unit tests (`npm run check`: all tests pass; current count is in its output), which use fakes instead of DSH.
-- A real model run of task subagents (`guardian_add_task`) and the cancellation dialog.
-- A distinct model per role in a live run (see section 3).
+- The cancellation dialog (its tool flow is covered by unit tests).
+- A task subagent run that completes successfully end-to-end (the live run reached a provider 429 after writing the task file).
 - `dsh plugin add` of the `.tgz` itself (only the link install was run).
 - The catalog entry's field names against the real `awesome-dsh-plugin` schema (not read; no network step was made).
-- The CI workflow was not run (no push).
-- The guard's preset check (only `guardian-auditor` is restricted) outside the headless live run; per-role `agentOptions` in a different provider or model.
+- The CI workflow for the current working tree (the previous PR head `f3aceb5` passed all four matrix checks; these local changes are not pushed yet).

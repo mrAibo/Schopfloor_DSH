@@ -1,8 +1,11 @@
 import { existsSync } from 'node:fs'
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join, parse, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { GuardianError, type GuardianState } from './types.js'
+import { withProjectLock } from './lock.js'
+import { validateGuardianState } from './validation.js'
 
 export const STATE_RELATIVE_PATH = '.dsh/guardian-state.json'
 const ARCHIVE_DIR = '.dsh/guardian-archive'
@@ -17,6 +20,13 @@ export interface StateStoreOptions {
   renameAttempts?: number
   /** Базовая задержка между попытками в мс; растёт линейно (по умолчанию 25). */
   renameDelayMs?: number
+}
+
+export interface SaveOptions {
+  /** Revision expected on disk; defaults to `state.revision` (the revision that was loaded). */
+  expectedRevision?: number
+  /** Set to false when the caller already holds the project lock (see `withProjectLock`). */
+  lock?: boolean
 }
 
 function renameErrorCode(error: unknown): string | undefined {
@@ -66,21 +76,42 @@ export class StateStore {
     } catch (e) {
       throw new GuardianError('STATE_CORRUPT', `State file is not valid JSON: ${this.path} (${(e as Error).message}). Fix or remove it; it was not overwritten.`)
     }
-    const s = parsed as Partial<GuardianState> | null
-    if (!s || typeof s !== 'object' || !Array.isArray(s.requirements) || !Array.isArray(s.tasks)) {
-      throw new GuardianError('STATE_CORRUPT', `State file has an unexpected shape: ${this.path}. It was not overwritten.`)
-    }
-    return s as GuardianState
+    return validateGuardianState(parsed, this.path)
   }
 
-  /** Временный файл + rename; растит `revision`, обновляет `updatedAt` (мутирует `state`). */
-  async save(state: GuardianState): Promise<void> {
-    state.revision += 1
-    state.updatedAt = new Date().toISOString()
-    await mkdir(dirname(this.path), { recursive: true })
-    const tmp = `${this.path}.${process.pid}.tmp`
-    await writeFile(tmp, JSON.stringify(state, null, 2) + '\n', 'utf8')
-    await this.renameWithRetry(tmp, this.path)
+  /**
+   * Check-and-swap write under the project lock: the on-disk revision must equal
+   * `expectedRevision` (default: the revision the state was loaded with), then the state is
+   * written through a temp file + rename and its revision grows by one. On failure the
+   * in-memory revision/updatedAt are restored so the caller can retry.
+   */
+  async save(state: GuardianState, options: SaveOptions = {}): Promise<void> {
+    const run = async (): Promise<void> => {
+      const expected = options.expectedRevision ?? state.revision
+      const current = await this.load()
+      const actual = current?.revision ?? 0
+      if (actual !== expected) {
+        throw new GuardianError('REVISION_CONFLICT', `State revision conflict in ${this.path}: expected ${expected}, found ${actual}. Reload and retry.`)
+      }
+      validateGuardianState(state, this.path)
+      const previousRevision = state.revision
+      const previousUpdatedAt = state.updatedAt
+      state.revision = expected + 1
+      state.updatedAt = new Date().toISOString()
+      await mkdir(dirname(this.path), { recursive: true })
+      const tmp = `${this.path}.${process.pid}.${randomUUID()}.tmp`
+      try {
+        await writeFile(tmp, JSON.stringify(state, null, 2) + '\n', 'utf8')
+        await this.renameWithRetry(tmp, this.path)
+      } catch (error) {
+        state.revision = previousRevision
+        state.updatedAt = previousUpdatedAt
+        await rm(tmp, { force: true }).catch(() => undefined)
+        throw error
+      }
+    }
+    if (options.lock === false) return run()
+    return withProjectLock(this.root, run)
   }
 
   /** Windows иногда отдаёт EPERM/EACCES/EBUSY на rename, пока файл ещё занят; повторяем с короткой паузой. */

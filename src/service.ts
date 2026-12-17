@@ -1,9 +1,14 @@
 import { checkGates } from './gates.js'
+import { withProjectLock } from './lock.js'
 import { formatId, parseRequirements } from './parser.js'
 import { StateStore } from './store.js'
 import {
   GuardianError, type AcceptanceReport, type GuardianState, type Requirement, type RequirementStatus, type Task,
 } from './types.js'
+import {
+  LIMITS, normalizeRequirementText, validateAcceptanceReport, validateNote, validateRequirementStatus,
+  validateRequirementText, validateSourceText, validateTaskFields, validateTaskPatch,
+} from './validation.js'
 
 export { GuardianError }
 
@@ -15,6 +20,8 @@ export class RequirementGuardian {
   private readonly stores = new Map<string, StateStore>()
   private readonly queues = new Map<string, Promise<unknown>>()
   private readonly sessions = new Map<string, string>()
+  private readonly listeners = new Set<(root: string) => void>()
+  private readonly live = new Map<string, Map<string, string>>()
   private last?: string
 
   private store(root: string): StateStore {
@@ -26,7 +33,7 @@ export class RequirementGuardian {
 
   /** Один писатель на корень: завершения задач приходят параллельно. */
   private locked<T>(root: string, fn: () => Promise<T>): Promise<T> {
-    const run = (this.queues.get(root) ?? Promise.resolve()).then(() => fn())
+    const run = (this.queues.get(root) ?? Promise.resolve()).then(() => withProjectLock(root, fn))
     this.queues.set(root, run.catch(() => undefined))
     return run
   }
@@ -37,7 +44,8 @@ export class RequirementGuardian {
       const state = await store.load()
       if (!state) throw new GuardianError('NO_MANIFEST', 'No manifest yet. Call guardian_init first.')
       const result = await fn(state)
-      await store.save(state)
+      await store.save(state, { lock: false })
+      this.notify(root)
       return result
     })
   }
@@ -46,11 +54,28 @@ export class RequirementGuardian {
     return items.map((text, i) => ({ id: formatId('R', from + i), text, status: 'open', updatedAt: at }))
   }
 
+  private checkRequirementTexts(texts: string[], existing: Array<{ id?: string; text: string }> = []): void {
+    const seen = new Map<string, string>()
+    for (const item of existing) seen.set(normalizeRequirementText(item.text), item.id ?? 'existing')
+    for (const text of texts) {
+      validateRequirementText(text)
+      const key = normalizeRequirementText(text)
+      const prior = seen.get(key)
+      if (prior) {
+        const short = text.length > 80 ? text.slice(0, 79) + '…' : text
+        throw new GuardianError('DUPLICATE_REQUIREMENT', `Duplicate requirement text${prior === 'existing' ? '' : ` (same as ${prior})`}: "${short}".`)
+      }
+      seen.set(key, 'new')
+    }
+  }
+
   init(root: string, text: string, opts: { replace?: boolean } = {}): Promise<GuardianState> {
     return this.locked(root, async () => {
       const store = this.store(root)
-      const items = parseRequirements(text)
+      const sourceText = validateSourceText(text)
+      const items = parseRequirements(sourceText)
       if (items.length === 0) throw new GuardianError('EMPTY_TEXT', 'The requirements text is empty; nothing to put into the manifest.')
+      this.checkRequirementTexts(items)
       const existing = await store.load()
       if (existing) {
         if (!opts.replace) throw new GuardianError('MANIFEST_EXISTS', 'A manifest already exists. Use guardian_add_requirement to append, or guardian_init with replace: true to start over (the old one is archived).')
@@ -58,21 +83,28 @@ export class RequirementGuardian {
       }
       const at = now()
       const state: GuardianState = {
-        version: 1, revision: existing?.revision ?? 0, sourceText: text, requirements: this.makeRequirements(items, 1, at), tasks: [], createdAt: at, updatedAt: at,
+        version: 1, revision: existing?.revision ?? 0, sourceText, requirements: this.makeRequirements(items, 1, at), tasks: [], createdAt: at, updatedAt: at,
       }
-      await store.save(state)
+      await store.save(state, { lock: false })
+      this.notify(root)
       return state
     })
   }
 
   addRequirements(root: string, text: string): Promise<Requirement[]> {
     return this.mutate(root, (state) => {
-      const items = parseRequirements(text)
+      const sourceText = validateSourceText(text)
+      const items = parseRequirements(sourceText)
       if (items.length === 0) throw new GuardianError('EMPTY_TEXT', 'The text is empty; nothing to add.')
+      this.checkRequirementTexts(items, state.requirements)
       const at = now()
       const added = this.makeRequirements(items, nextNumber(state.requirements.map((r) => r.id)), at)
+      const addition = `\n\nAdded ${at.slice(0, 10)}: ${sourceText.trim()}`
+      if (state.sourceText.length + addition.length > LIMITS.sourceText) {
+        throw new GuardianError('TEXT_TOO_LONG', `Requirements text is too long: adding this would exceed ${LIMITS.sourceText} characters.`)
+      }
       state.requirements.push(...added)
-      state.sourceText = `${state.sourceText}\n\nAdded ${at.slice(0, 10)}: ${text.trim()}`
+      state.sourceText += addition
       return added
     })
   }
@@ -81,26 +113,43 @@ export class RequirementGuardian {
     return this.store(root).load()
   }
 
-  /** Перечитывает файл; `running`-задачи (субагенты потеряны при сбое) → `interrupted`. */
-  resume(root: string): Promise<{ state: GuardianState; interrupted: Task[] } | undefined> {
+  /**
+   * Перечитывает файл; `running`-задачи без живого субагента в этом процессе → `interrupted`.
+   * Задачи, запущенные этим экземпляром сервиса и ещё не завершившиеся, остаются `running`.
+   */
+  resume(root: string): Promise<{ state: GuardianState; interrupted: Task[]; live: Task[] } | undefined> {
     return this.locked(root, async () => {
       const store = this.store(root)
       const state = await store.load()
       if (!state) return undefined
       const at = now()
-      const interrupted = state.tasks.filter((t) => t.status === 'running')
-      for (const t of interrupted) { t.status = 'interrupted'; t.updatedAt = at }
-      if (interrupted.length) await store.save(state)
-      return { state, interrupted }
+      const interrupted: Task[] = []
+      const live: Task[] = []
+      for (const t of state.tasks) {
+        if (t.status !== 'running') continue
+        if (this.isTaskLive(root, t)) live.push({ ...t })
+        else {
+          t.status = 'interrupted'
+          t.updatedAt = at
+          interrupted.push({ ...t })
+        }
+      }
+      if (interrupted.length) {
+        await store.save(state, { lock: false })
+        this.notify(root)
+      }
+      return { state, interrupted, live }
     })
   }
 
   setRequirementStatus(root: string, id: string, status: RequirementStatus, note?: string): Promise<Requirement> {
     return this.mutate(root, (state) => {
+      const nextStatus = validateRequirementStatus(status)
+      const nextNote = validateNote(note)
       const req = state.requirements.find((r) => r.id === id)
       if (!req) throw new GuardianError('UNKNOWN_REQUIREMENT', `Unknown requirement ID: ${id}.`)
-      req.status = status
-      if (note !== undefined) req.note = note
+      req.status = nextStatus
+      if (nextNote !== undefined) req.note = nextNote
       req.updatedAt = now()
       return { ...req }
     })
@@ -113,11 +162,12 @@ export class RequirementGuardian {
    */
   addTask(root: string, input: { title: string; description: string; requirementIds: string[] }, opts: { markRequirements?: boolean } = {}): Promise<Task> {
     return this.mutate(root, (state) => {
-      checkGates(state, { type: 'addTask', requirementIds: input.requirementIds })
+      const clean = validateTaskFields(input)
+      checkGates(state, { type: 'addTask', requirementIds: clean.requirementIds })
       const at = now()
       const task: Task = {
-        id: formatId('T', nextNumber(state.tasks.map((t) => t.id))), title: input.title, description: input.description,
-        requirementIds: [...new Set(input.requirementIds)], status: 'running', createdAt: at, updatedAt: at,
+        id: formatId('T', nextNumber(state.tasks.map((t) => t.id))), title: clean.title, description: clean.description,
+        requirementIds: [...clean.requirementIds], status: 'running', createdAt: at, updatedAt: at,
       }
       if (opts.markRequirements !== false) {
         for (const r of state.requirements) if (task.requirementIds.includes(r.id) && r.status === 'open') { r.status = 'in-progress'; r.updatedAt = at }
@@ -135,6 +185,7 @@ export class RequirementGuardian {
       if (expect.createdAt !== undefined && task.createdAt !== expect.createdAt)
         throw new GuardianError('UNKNOWN_TASK', `Task ${id} belongs to a replaced manifest; update dropped.`)
       const at = now()
+      task.status = 'running'
       task.childId = childId
       task.updatedAt = at
       for (const r of state.requirements)
@@ -152,21 +203,57 @@ export class RequirementGuardian {
     expect: Partial<Pick<Task, 'childId' | 'createdAt'>> = {},
   ): Promise<Task> {
     return this.mutate(root, (state) => {
+      const clean = validateTaskPatch(patch)
       const task = state.tasks.find((t) => t.id === id)
       if (!task) throw new GuardianError('UNKNOWN_TASK', `Unknown task ID: ${id}.`)
       if ((expect.childId !== undefined && task.childId !== expect.childId) || (expect.createdAt !== undefined && task.createdAt !== expect.createdAt))
         throw new GuardianError('UNKNOWN_TASK', `Task ${id} belongs to a replaced manifest; update dropped.`)
-      Object.assign(task, patch, { updatedAt: now() })
+      Object.assign(task, clean, { updatedAt: now() })
       return { ...task }
     })
   }
 
   /** Статусы требований не меняет (G06). */
   async setAcceptance(root: string, report: AcceptanceReport): Promise<void> {
-    await this.mutate(root, (state) => { state.acceptance = report })
+    await this.mutate(root, (state) => { state.acceptance = validateAcceptanceReport(report) })
+  }
+
+  /** Marks a task as having a live subagent in this process; cleared when its result is applied. */
+  markTaskLive(root: string, taskId: string, createdAt: string): void {
+    let tasks = this.live.get(root)
+    if (!tasks) this.live.set(root, (tasks = new Map()))
+    tasks.set(taskId, createdAt)
+  }
+
+  releaseTask(root: string, taskId: string, createdAt: string): void {
+    const tasks = this.live.get(root)
+    if (tasks?.get(taskId) !== createdAt) return
+    tasks.delete(taskId)
+    if (tasks.size === 0) this.live.delete(root)
+  }
+
+  private isTaskLive(root: string, task: Task): boolean {
+    return this.live.get(root)?.get(task.id) === task.createdAt
+  }
+
+  /** Subscribes to successful state changes (used by the SSE tab endpoint). */
+  subscribe(listener: (root: string) => void): () => void {
+    this.listeners.add(listener)
+    return () => { this.listeners.delete(listener) }
+  }
+
+  private notify(root: string): void {
+    for (const listener of this.listeners) {
+      try { listener(root) } catch { /* a broken subscriber must not fail a state change */ }
+    }
   }
 
   lastRoot(): string | undefined { return this.last }
   rootForSession(sessionId: string): string | undefined { return this.sessions.get(sessionId) }
-  rememberSession(sessionId: string, root: string): void { this.sessions.set(sessionId, root); this.last = root }
+  rememberSession(sessionId: string, root: string): void {
+    const previous = this.sessions.get(sessionId)
+    this.sessions.set(sessionId, root)
+    this.last = root
+    if (previous !== root) this.notify(root)
+  }
 }

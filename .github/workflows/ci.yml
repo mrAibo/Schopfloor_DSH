@@ -22,3 +22,12 @@ jobs:
         run: npm run check
       - name: Check package contents
         run: npm pack --dry-run
+      - name: Smoke-test the packed plugin
+        run: |
+          npm pack --pack-destination "$RUNNER_TEMP"
+          tarball=$(ls "$RUNNER_TEMP"/dsh-requirement-guardian-*.tgz | head -n 1)
+          mkdir -p "$RUNNER_TEMP/guardian-smoke"
+          cd "$RUNNER_TEMP/guardian-smoke"
+          npm init -y >/dev/null
+          npm install "$tarball" --ignore-scripts --no-audit --no-fund
+          node --input-type=module -e "const main = await import('dsh-requirement-guardian'); const auditor = await import('dsh-requirement-guardian/auditor'); if (typeof main.apply !== 'function' || !Array.isArray(auditor.AUDITOR_TOOLS)) process.exit(1); console.log('packed plugin imports:', Object.keys(main).join(','), Object.keys(auditor).join(','))"

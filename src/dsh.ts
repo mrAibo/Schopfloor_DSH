@@ -56,8 +56,19 @@ export interface ToolDefinition {
   output: { schema: Record<string, unknown>; render(args: unknown, value: unknown): ContentBlock[] }
   execute(args: any, exec: ToolExec): Promise<unknown>
 }
-export interface HttpReq { url?: string; method?: string }
-export interface HttpRes { statusCode: number; setHeader(name: string, value: string): void; end(body?: string): void }
+export interface HttpReq {
+  url?: string
+  method?: string
+  on?(event: 'close' | 'aborted', listener: () => void): unknown
+}
+export interface HttpRes {
+  statusCode: number
+  setHeader(name: string, value: string): void
+  end(body?: string): void
+  write?(chunk: string): unknown
+  flushHeaders?(): void
+  on?(event: 'close', listener: () => void): unknown
+}
 export interface PluginCtx {
   tools: { register(def: ToolDefinition): () => void }
   subagents: SubagentsLike

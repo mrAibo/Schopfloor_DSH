@@ -96,7 +96,7 @@ test('apply registers all seven tools and provides ctx.requirementGuardian', () 
   assert.deepEqual(params('guardian_update_requirement').required, ['id', 'status'])
   assert.deepEqual(params('guardian_init').required, ['text'])
   assert.ok(provided.requirementGuardian instanceof RequirementGuardian)
-  assert.deepEqual(routes, ['/guardian/api/state'])
+  assert.deepEqual(routes, ['/guardian/api/state', '/guardian/api/events'])
   assert.ok(inject.includes('subagents'))
 })
 

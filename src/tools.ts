@@ -54,7 +54,7 @@ const text = (description: string) => ({ type: 'string', description })
 
 export function registerTools(ctx: PluginCtx, guardian: RequirementGuardian, runner: TaskRunner): void {
   const rootOf = (exec: ToolExec): string => {
-    if (!exec.agent) throw new Error('Guardian tools need a calling agent.')
+    if (!exec.agent) throw new GuardianError('INVALID_ARGUMENT', 'Guardian tools need a calling agent.')
     const root = findProjectRoot(ctx.workingDirectory.get(exec.agent.session))
     guardian.rememberSession(exec.agent.session.id, root)
     return root
@@ -69,7 +69,7 @@ export function registerTools(ctx: PluginCtx, guardian: RequirementGuardian, run
     execute: (args, exec) => run(args ?? {}, exec, rootOf(exec)),
   })
   const need = (v: unknown, name: string): string => {
-    if (typeof v !== 'string') throw new Error(`Parameter "${name}" must be a string.`)
+    if (typeof v !== 'string') throw new GuardianError('INVALID_ARGUMENT', `Parameter "${name}" must be a string.`)
     return v
   }
   const statusOrHint = async (root: string) => {
@@ -91,7 +91,7 @@ export function registerTools(ctx: PluginCtx, guardian: RequirementGuardian, run
         return `Added: ${added.map((r) => `${r.id} ${r.text}`).join('; ')}`
       }),
     tool('guardian_status', 'Show the manifest: progress, every requirement with its status, active tasks.', {}, [], (_a, _e, root) => statusOrHint(root)),
-    tool('guardian_add_task', 'Create a task bound to one or more requirement IDs and run it in an isolated subagent that sees only the task description and those requirements. You are notified when it finishes; then mark requirements done yourself with guardian_update_requirement.',
+    tool('guardian_add_task', 'Create a task bound to one or more open/in-progress requirement IDs and run it in an isolated subagent that sees only the task description and those requirements. Duplicate IDs, unknown IDs and requirements already done or cancelled are rejected. You are notified when it finishes; then mark requirements done yourself with guardian_update_requirement.',
       { title: text('Short task title.'), description: text('What the subagent must do.'), requirementIds: { type: 'array', items: { type: 'string' }, description: 'Requirement IDs, e.g. ["R01","R03"].' } }, ['title', 'description', 'requirementIds'],
       async (a, exec, root) => {
         if (!Array.isArray(a.requirementIds) || a.requirementIds.some((x: unknown) => typeof x !== 'string')) throw new Error('Parameter "requirementIds" must be an array of strings.')
@@ -106,12 +106,13 @@ export function registerTools(ctx: PluginCtx, guardian: RequirementGuardian, run
         const r = await runBlindAcceptance(guardian, runner, root, exec)
         return r ? `Blind acceptance report:\n${r.report}` : 'No manifest yet. Call guardian_init first.'
       }),
-    tool('guardian_resume', 'Reload the manifest from disk after a crash or restart. Tasks that were running are marked interrupted.', {}, [],
+    tool('guardian_resume', 'Reload the manifest from disk after a crash or restart. Running tasks without a live subagent in this process are marked interrupted; still-running tasks stay running.', {}, [],
       async (_a, _e, root) => {
         const r = await guardian.resume(root)
         if (!r) return 'No manifest yet. Call guardian_init with the requirements text.'
         const lost = r.interrupted.length ? `\n\nInterrupted tasks (their subagents were lost; re-run if needed): ${r.interrupted.map((t) => `${t.id} ${t.title}`).join('; ')}` : ''
-        return formatStatus(r.state) + lost
+        const alive = r.live.length ? `\n\nStill running (live subagents in this process): ${r.live.map((t) => `${t.id} ${t.title}`).join('; ')}` : ''
+        return formatStatus(r.state) + alive + lost
       }),
   ]
   for (const def of defs) ctx.effect(() => ctx.tools.register(def), `dsh-requirement-guardian: ${def.name}`)

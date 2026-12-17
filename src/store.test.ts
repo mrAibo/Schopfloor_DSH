@@ -6,7 +6,8 @@ import { join } from 'node:path'
 import { StateStore, findProjectRoot } from './store.js'
 import type { GuardianState } from './types.js'
 
-const blank = (): GuardianState => ({ version: 1, revision: 0, sourceText: 's', requirements: [], tasks: [], createdAt: 'x', updatedAt: 'x' })
+const now = () => new Date().toISOString()
+const blank = (): GuardianState => ({ version: 1, revision: 0, sourceText: 's', requirements: [], tasks: [], createdAt: now(), updatedAt: now() })
 const tmp = () => mkdtemp(join(tmpdir(), 'guardian-store-'))
 const fsError = (code: string): NodeJS.ErrnoException => Object.assign(new Error(`${code}: simulated`), { code })
 
@@ -84,4 +85,41 @@ test('save throws the last rename error after exhausting attempts', async () => 
   })
   await assert.rejects(store.save(blank()), (e: NodeJS.ErrnoException) => e.code === 'EBUSY')
   assert.equal(calls, 3)
+})
+test('save rejects a stale revision and leaves the file untouched', async () => {
+  const root = await tmp()
+  const first = new StateStore(root)
+  const second = new StateStore(root)
+  const current = blank()
+  await first.save(current)
+  const before = await readFile(first.path, 'utf8')
+  const stale = blank()
+  await assert.rejects(second.save(stale), { code: 'REVISION_CONFLICT' })
+  assert.equal(await readFile(first.path, 'utf8'), before)
+  assert.equal(stale.revision, 0)
+  assert.equal((await first.load())?.revision, 1)
+})
+test('concurrent saves have exactly one winner', async () => {
+  const root = await tmp()
+  const left = new StateStore(root)
+  const right = new StateStore(root)
+  const results = await Promise.allSettled([left.save(blank()), right.save(blank())])
+  assert.equal(results.filter((r) => r.status === 'fulfilled').length, 1)
+  const rejected = results.find((r) => r.status === 'rejected')
+  assert.ok(rejected && rejected.status === 'rejected')
+  assert.equal((rejected.reason as { code?: string }).code, 'REVISION_CONFLICT')
+  assert.equal((await left.load())?.revision, 1)
+})
+test('schema-invalid state is rejected and the file stays untouched', async () => {
+  const root = await tmp()
+  const store = new StateStore(root)
+  await mkdir(join(root, '.dsh'))
+  const state = {
+    ...blank(),
+    requirements: [{ id: 'R01', text: 'A', status: 'waiting', updatedAt: now() }],
+  }
+  const broken = JSON.stringify(state)
+  await writeFile(store.path, broken, 'utf8')
+  await assert.rejects(store.load(), (e: Error) => (e as { code?: string }).code === 'STATE_CORRUPT' && e.message.includes(store.path))
+  assert.equal(await readFile(store.path, 'utf8'), broken)
 })
