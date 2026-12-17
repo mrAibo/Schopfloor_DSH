@@ -15,9 +15,30 @@ Schopfloor is a DeepSeek Harness (DSH) plugin that keeps every requirement from 
 - A "Schopfloor" tab in the right sidebar shows progress, requirements with notes, every task (including failed and interrupted) and the last acceptance report (en / zh / ru).
 - Ships the Skill `schopfloor`, which tells the agent how to use the tools.
 
+## Requirements
+
+- **DSH >= 0.2.2-rc.1** (declared in `engines.dsh`; the `schopfloor-auditor` preset and `agentOptions` support require it) and **Node ^22.19 or >=24**.
+- **A profile with the web UI.** The plugin injects the required `webServer` service, so the profile must include `@deepseek-ai/dsh-web-app`. Without the web UI the plugin does not activate and DSH reports it as pending (`waiting for service: webServer`).
+- A profile created with `dsh plugin add` starts with the base bundle (`@deepseek-ai/dsh-base`) only. Add `@deepseek-ai/dsh-web-app` to `dsh.profile.bundles` in the profile's `package.json` — either replace `@deepseek-ai/dsh-base` with it or add it alongside. For DSH Desktop the profile is `desktop`; profile changes apply after restarting DSH Desktop.
+
+## Verification status
+
+Verified live (details in [docs/install-check.md](docs/install-check.md)):
+
+- Headless DSH 0.2.2-rc.1: `guardian_init`, `guardian_blind_accept`, the `schopfloor-auditor` preset and its guard (the auditor's `write`, `pwsh` and `guardian_update_requirement` calls were rejected), and routing of `models.task` and `models.auditor` (each child recorded its own provider/model).
+- DSH Desktop 0.2.3-alpha.4: opening the sidebar tab and SSE updates after `guardian_init` and `guardian_update_requirement` (checked before the rename, as Guardian), and the renamed **Schopfloor** tab opening with its empty state after the restart.
+
+Not verified live (covered by unit tests and mocks unless noted):
+
+- The cancellation dialog.
+- A task subagent run that completes successfully end-to-end (the live run hit an external provider 429 after writing its file).
+- Installing a built `.tgz` with `dsh plugin add` (link installation, Plugin Manager installation and `npm install` in an empty project were checked separately).
+- End-to-end invocation of the bundled `schopfloor` Skill from the agent's skill list.
+- SSE updates in the renamed **Schopfloor** tab after the DSH Desktop restart (only opening the empty tab was checked).
+
 ## Installation
 
-The plugin needs a profile with the web UI (it uses the `webServer` service). Requires DSH >= 0.2.2-rc.1 and Node ^22.19 or >=24; older DSH versions cannot install or enable the plugin (its manifest declares `engines.dsh >= 0.2.2-rc.1`, and the `schopfloor-auditor` preset and `agentOptions` support require that version).
+See [Requirements](#requirements) for the mandatory web-UI profile and version constraints. Older DSH versions cannot install or enable the plugin (its manifest declares `engines.dsh >= 0.2.2-rc.1`).
 
 From npm (after it is published):
 
@@ -36,7 +57,7 @@ npm run build
 dsh plugin --profile web add /absolute/path/to/Schopfloor_DSH
 ```
 
-Use a throw-away profile name instead of `web` to try it without touching your own profile. `dsh plugin` writes the package into the profile and adds the plugin to the profile's bundles; a profile created that way starts with the base bundle only, so add `@deepseek-ai/dsh-web-app` to `dsh.profile.bundles` in its `package.json` if you need the web UI there. In DSH Desktop the profile is `desktop`; profile changes apply after restarting DSH Desktop. See `docs/install-check.md` for what was and was not verified.
+Use a throw-away profile name instead of `web` to try it without touching your own profile. `dsh plugin` writes the package into the profile and adds the plugin to the profile's bundles; a profile created that way starts with the `@deepseek-ai/dsh-base` bundle only, so add `@deepseek-ai/dsh-web-app` to `dsh.profile.bundles` in its `package.json` (replace `@deepseek-ai/dsh-base` with it or add it alongside) before starting the profile — the plugin needs the web UI. In DSH Desktop the profile is `desktop`; profile changes apply after restarting DSH Desktop. See [Verification status](#verification-status) and `docs/install-check.md` for what was and was not verified.
 
 The npm package is `dsh-schopfloor`, the sidebar tab is **Schopfloor**, and the bundled Skill is `schopfloor`. The `guardian_*` tool names and the `.dsh/guardian-state.json` file name are intentionally kept for compatibility with existing sessions and instructions.
 
@@ -208,7 +229,7 @@ dsh plugin --profile web add /absolute/path/to/Schopfloor_DSH
 dsh --profile web
 ```
 
-The plugin requires DSH >= 0.2.2-rc.1 and Node ^22.19 or >=24. `dsh plugin` adds the package to the chosen profile and to its `dsh.profile.bundles`. A profile created this way starts with the base bundle only; if its web UI is missing, add `@deepseek-ai/dsh-web-app` to `dsh.profile.bundles` in the profile's `package.json` before starting it. In DSH Desktop the profile is `desktop`; restart DSH Desktop after a profile change. A throw-away profile name instead of `web` keeps your main profile untouched.
+The plugin requires DSH >= 0.2.2-rc.1, Node ^22.19 or >=24 and a profile with the web UI (see [Requirements](#requirements)). `dsh plugin` adds the package to the chosen profile and to its `dsh.profile.bundles`. A profile created this way starts with the `@deepseek-ai/dsh-base` bundle only; add `@deepseek-ai/dsh-web-app` to `dsh.profile.bundles` in the profile's `package.json` (replace the base bundle or add it alongside) before starting it. In DSH Desktop the profile is `desktop`; restart DSH Desktop after a profile change. A throw-away profile name instead of `web` keeps your main profile untouched.
 
 After activation, the seven `guardian_*` tools are available to the agent, the bundled `schopfloor` Skill appears in the skill list, and the **Schopfloor** tab is available in the right sidebar. See [Installation](#installation) for version and package notes.
 

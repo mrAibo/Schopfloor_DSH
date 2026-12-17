@@ -1,17 +1,6 @@
-# Entry for awesome-dsh-plugin/awesome-dsh-plugin
-# Target path there: data/plugins/mrAibo__Schopfloor_DSH.yml
-name: dsh-schopfloor
-repo: https://github.com/mrAibo/Schopfloor_DSH
 url: https://github.com/mrAibo/Schopfloor_DSH
-npm: https://www.npmjs.com/package/dsh-schopfloor
+name: mrAibo/Schopfloor_DSH
 category: workflow
-author: Aleksej Voronin
-license: MIT
 description:
-  en: >-
-    Keeps every requirement from getting lost: a numbered manifest, tasks run in
-    isolated subagents, blind acceptance by a fresh reviewer and a compact
-    sidebar tab.
-  zh: >-
-    防止需求遗漏:带编号的需求清单、在隔离子代理中执行任务、由全新审查者进行盲验收,
-    并在右侧边栏提供紧凑的 Schopfloor 标签页。
+  en: Tracks requirements in a numbered manifest, runs tasks in isolated subagents, verifies them with a fresh blind acceptance reviewer and shows them in a compact sidebar tab.
+  zh: 使用编号需求清单跟踪需求，在隔离子代理中执行任务，由全新审查者进行盲验收，并在紧凑的侧边栏标签页中显示。
