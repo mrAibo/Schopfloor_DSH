@@ -1,7 +1,7 @@
 {
-  "name": "dsh-requirement-guardian",
+  "name": "dsh-schopfloor",
   "version": "0.1.0",
-  "description": "DeepSeek Harness plugin: a numbered requirements manifest, isolated subagent tasks, blind acceptance and a compact sidebar widget.",
+  "description": "Schopfloor: a DeepSeek Harness plugin with a numbered requirements manifest, isolated subagent tasks, blind acceptance and a compact sidebar widget.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/mrAibo/Schopfloor_DSH.git"
@@ -10,11 +10,12 @@
   "bugs": "https://github.com/mrAibo/Schopfloor_DSH/issues",
   "license": "MIT",
   "author": "Aleksej Voronin",
-  "keywords": ["dsh-plugin", "deepseek-harness", "requirements", "subagents", "acceptance"],
+  "keywords": ["dsh-plugin", "deepseek-harness", "schopfloor", "requirements", "subagents", "acceptance"],
   "type": "module",
   "main": "lib/index.js",
   "exports": {
     ".": "./lib/index.js",
+    "./auditor": "./lib/auditor.js",
     "./client": "./client.js",
     "./icon": "./icon.svg",
     "./package.json": "./package.json"
@@ -26,18 +27,20 @@
     "icon.svg",
     "cordis.patch.yml",
     "skills",
+    "docs",
     "README.md",
     "CHANGELOG.md",
     "LICENSE"
   ],
   "engines": {
-    "dsh": ">=0.2.1-rc.5",
+    "dsh": ">=0.2.2-rc.1",
     "node": "^22.19 || >=24"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
+    "check:client": "node --check client.js",
     "test": "node --test \"lib/**/*.test.js\"",
-    "check": "npm run build && npm test",
+    "check": "npm run build && npm run check:client && npm test",
     "prepublishOnly": "npm run build"
   },
   "dsh": {

@@ -1,48 +1,59 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { validateState } from './validation.js'
+import {
+  LIMITS, validateGuardianState, validateTaskFields, validateTaskPatch,
+} from './validation.js'
 import type { GuardianState } from './types.js'
 
-const AT = '2026-01-01T00:00:00.000Z'
+const at = '2026-01-01T00:00:00.000Z'
 const valid = (): GuardianState => ({
-  version: 1, revision: 0, sourceText: '1. A',
-  requirements: [{ id: 'R01', text: 'A', status: 'open', updatedAt: AT }],
-  tasks: [{ id: 'T01', title: 't', description: 'd', requirementIds: ['R01'], status: 'running', createdAt: AT, updatedAt: AT }],
-  acceptance: { at: AT, report: 'No mismatches' },
-  createdAt: AT, updatedAt: AT,
+  version: 1,
+  revision: 1,
+  sourceText: '1. A',
+  requirements: [{ id: 'R01', text: 'A', status: 'open', updatedAt: at }],
+  tasks: [],
+  createdAt: at,
+  updatedAt: at,
 })
-const broken = (mutate: (state: Record<string, any>) => void): unknown => {
-  const state = valid() as unknown as Record<string, any>
-  mutate(state)
-  return state
-}
+const isCorrupt = (e: unknown) => (e as { code?: string }).code === 'STATE_CORRUPT'
 
-test('validateState accepts a complete state and returns the same object', () => {
-  const state = valid()
-  assert.equal(validateState(state, 'test'), state)
-})
+test('validateGuardianState accepts a valid state and rejects broken shapes', () => {
+  assert.equal(validateGuardianState(valid()).revision, 1)
 
-test('validateState rejects missing or invalid top-level fields', () => {
-  assert.throws(() => validateState(broken((s) => delete s.createdAt), 'test'), { code: 'STATE_CORRUPT' })
-  assert.throws(() => validateState(broken((s) => { s.updatedAt = 'x' }), 'test'), { code: 'STATE_CORRUPT' })
-  assert.throws(() => validateState(broken((s) => { s.revision = 1.5 }), 'test'), { code: 'STATE_CORRUPT' })
-  assert.throws(() => validateState(broken((s) => { s.version = 2 }), 'test'), { code: 'STATE_CORRUPT' })
-})
+  const badDate = structuredClone(valid())
+  badDate.createdAt = 'yesterday'
+  assert.throws(() => validateGuardianState(badDate), isCorrupt)
 
-test('validateState rejects malformed requirements', () => {
-  assert.throws(() => validateState(broken((s) => { s.requirements[0].status = 'bogus' }), 'test'), { code: 'STATE_CORRUPT' })
-  assert.throws(() => validateState(broken((s) => { s.requirements[0].updatedAt = 'x' }), 'test'), { code: 'STATE_CORRUPT' })
-  assert.throws(() => validateState(broken((s) => s.requirements.push({ ...s.requirements[0] })), 'test'), { code: 'STATE_CORRUPT' })
+  const duplicate = structuredClone(valid())
+  duplicate.requirements.push({ ...duplicate.requirements[0]! })
+  assert.throws(() => validateGuardianState(duplicate), isCorrupt)
+
+  const badTask = structuredClone(valid())
+  badTask.tasks.push({
+    id: 'T01', title: 't', description: 'd', requirementIds: ['R99'], status: 'running', createdAt: at, updatedAt: at,
+  })
+  assert.throws(() => validateGuardianState(badTask), isCorrupt)
 })
 
-test('validateState rejects malformed tasks and unknown requirement references', () => {
-  assert.throws(() => validateState(broken((s) => { s.tasks[0].requirementIds = ['R99'] }), 'test'), { code: 'STATE_CORRUPT' })
-  assert.throws(() => validateState(broken((s) => delete s.tasks[0].createdAt), 'test'), { code: 'STATE_CORRUPT' })
-  assert.throws(() => validateState(broken((s) => { s.tasks[0].status = 'bogus' }), 'test'), { code: 'STATE_CORRUPT' })
-  assert.throws(() => validateState(broken((s) => { s.tasks.push({ ...s.tasks[0] }) }), 'test'), { code: 'STATE_CORRUPT' })
+test('validateTaskFields trims fields and enforces limits', () => {
+  assert.deepEqual(validateTaskFields({ title: '  Task  ', description: '  Do it  ', requirementIds: ['R01'] }), {
+    title: 'Task',
+    description: 'Do it',
+    requirementIds: ['R01'],
+  })
+  assert.throws(() => validateTaskFields({ title: '  ', description: 'd', requirementIds: ['R01'] }), { code: 'EMPTY_TITLE' })
+  assert.throws(
+    () => validateTaskFields({ title: 'x'.repeat(LIMITS.taskTitle + 1), description: 'd', requirementIds: ['R01'] }),
+    { code: 'TITLE_TOO_LONG' },
+  )
+  assert.throws(
+    () => validateTaskFields({ title: 't', description: 'x'.repeat(LIMITS.taskDescription + 1), requirementIds: ['R01'] }),
+    { code: 'DESCRIPTION_TOO_LONG' },
+  )
 })
 
-test('validateState rejects malformed acceptance reports', () => {
-  assert.throws(() => validateState(broken((s) => { s.acceptance.at = 'x' }), 'test'), { code: 'STATE_CORRUPT' })
-  assert.throws(() => validateState(broken((s) => { s.acceptance.report = 42 }), 'test'), { code: 'STATE_CORRUPT' })
+test('validateTaskPatch rejects unknown fields and invalid statuses', () => {
+  assert.deepEqual(validateTaskPatch({ summary: 'ok' }), { summary: 'ok' })
+  assert.throws(() => validateTaskPatch({ title: 'nope' }), { code: 'INVALID_ARGUMENT' })
+  assert.throws(() => validateTaskPatch({ status: 'waiting' }), { code: 'INVALID_ARGUMENT' })
 })

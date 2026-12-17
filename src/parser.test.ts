@@ -26,3 +26,20 @@ test('formatId pads to two digits', () => {
   assert.equal(formatId('T', 12), 'T12')
   assert.equal(formatId('R', 100), 'R100')
 })
+test('quoted list is unwrapped', () => {
+  assert.deepEqual(parseRequirements('"1. Alpha\n2. Beta"'), ['Alpha', 'Beta'])
+})
+test('fenced list is unwrapped', () => {
+  assert.deepEqual(parseRequirements('```text\n- One\n- Two\n```'), ['One', 'Two'])
+})
+test('text before the first marker is preserved', () => {
+  assert.deepEqual(parseRequirements('Intro line\n1. A\n2. B\ncontinuation'), ['Intro line', 'A', 'B continuation'])
+})
+test('free text keeps abbreviations and decimals together', () => {
+  assert.deepEqual(parseRequirements('Use e.g. this. Value is 3.14 units. Mr. Smith agrees. Next!'), [
+    'Use e.g. this.',
+    'Value is 3.14 units.',
+    'Mr. Smith agrees.',
+    'Next!',
+  ])
+})

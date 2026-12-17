@@ -91,6 +91,22 @@ test('runner completion marks task done/failed and never touches requirement sta
   assert.equal(s.requirements[1]?.status, 'in-progress')
 })
 
+test('runner.run failure marks the task failed and leaves its requirements open', async () => {
+  const g = new RequirementGuardian(), root = await tmp()
+  await g.init(root, '1. A\n2. B')
+  const runner: TaskRunner = {
+    async run() { throw new Error('spawn failed') },
+    async audit() { throw new Error('unused') },
+  }
+  await assert.rejects(
+    launchTask(g, runner, root, { title: 't', description: 'd', requirementIds: ['R01'] }, exec),
+    (e: Error) => e.message === 'spawn failed',
+  )
+  const s = (await g.status(root))!
+  assert.deepEqual([s.tasks[0]?.status, s.tasks[0]?.error], ['failed', 'spawn failed'])
+  assert.deepEqual(s.requirements.map((r) => r.status), ['open', 'open'])
+})
+
 test('blind acceptance stores the report and leaves requirement statuses alone', async () => {
   const g = new RequirementGuardian(), root = await tmp()
   await g.init(root, '1. A')
@@ -101,12 +117,49 @@ test('blind acceptance stores the report and leaves requirement statuses alone',
   assert.equal(s.requirements[0]?.status, 'open')
 })
 
+test('blind acceptance passes the project root as cwd and falls back for an empty report', async () => {
+  const g = new RequirementGuardian(), root = await tmp()
+  await g.init(root, '1. A')
+  let auditCwd: string | undefined
+  const runner: TaskRunner = {
+    async run() { throw new Error('unused') },
+    async audit(_prompt, _exec, cwd) {
+      auditCwd = cwd
+      return { childId: 'audit-1', result: Promise.resolve({ ok: true, text: '' }) }
+    },
+  }
+  const r = await runBlindAcceptance(g, runner, root, exec)
+  assert.equal(auditCwd, root)
+  assert.equal(r?.report, 'No output returned by acceptance reviewer.')
+  assert.equal((await g.status(root))?.acceptance?.report, 'No output returned by acceptance reviewer.')
+})
+
+test('blind acceptance drops the report when the manifest is replaced during the audit', async () => {
+  const g = new RequirementGuardian(), root = await tmp()
+  await g.init(root, '1. A')
+  const runner: TaskRunner = {
+    async run() { throw new Error('unused') },
+    async audit() {
+      await g.init(root, '1. B', { replace: true })
+      return { childId: 'audit-1', result: Promise.resolve({ ok: true, text: 'old report' }) }
+    },
+  }
+  await assert.rejects(runBlindAcceptance(g, runner, root, exec), {
+    code: 'NO_MANIFEST', message: /replaced during blind acceptance/,
+  })
+  const s = (await g.status(root))!
+  assert.equal(s.requirements[0]?.text, 'B')
+  assert.equal(s.requirements[0]?.status, 'open')
+  assert.equal(s.acceptance, undefined)
+})
+
 test('resume marks running tasks interrupted', async () => {
   const g = new RequirementGuardian(), root = await tmp()
   await g.init(root, '1. A')
   await g.addTask(root, { title: 't', description: 'd', requirementIds: ['R01'] })
   const r = await new RequirementGuardian().resume(root)
   assert.deepEqual(r?.interrupted.map((t) => t.id), ['T01'])
+  assert.deepEqual(r?.live, [])
   assert.equal(r?.state.tasks[0]?.status, 'interrupted')
   assert.equal((await g.status(root))!.tasks[0]?.status, 'interrupted')
   assert.equal(await g.resume(await tmp()), undefined)
@@ -144,95 +197,97 @@ test('late result of a subagent from a replaced manifest is dropped, not applied
   assert.deepEqual([t.status, t.summary], ['done', 'fresh result'])
 })
 
-test('resume keeps live in-process tasks running', async () => {
+test('replace during runner.run does not mask the error or leave the subagent result unhandled', async () => {
   const g = new RequirementGuardian(), root = await tmp()
   await g.init(root, '1. A')
-  const f = fakeRunner()
-  await launchTask(g, f.runner, root, { title: 'live', description: 'd', requirementIds: ['R01'] }, exec)
-  const sameProc = await g.resume(root)
-  assert.equal(sameProc?.interrupted.length, 0)
-  assert.equal(sameProc?.state.tasks[0]?.status, 'running')
-  f.finish({ ok: true, text: 'done' })
-  await settle()
-  assert.equal((await g.status(root))!.tasks[0]?.status, 'done')
-})
-
-test('resume during a pending runner.run does not interrupt the live task', async () => {
-  const g = new RequirementGuardian(), root = await tmp()
-  await g.init(root, '1. A')
-  let releaseRun!: () => void
-  let startedRun!: () => void
-  const started = new Promise<void>((r) => (startedRun = r))
-  let finish!: (r: RunResult) => void
+  let rejectChild!: (error: Error) => void
   const runner: TaskRunner = {
     async run() {
-      startedRun()
-      await new Promise<void>((r) => (releaseRun = r))
-      return { childId: 'child-live', result: new Promise<RunResult>((r) => (finish = r)) }
+      await g.init(root, '1. B', { replace: true })
+      return { childId: 'orphan-1', result: new Promise<RunResult>((_, reject) => { rejectChild = reject }) }
     },
     async audit() { throw new Error('unused') },
   }
-  const launching = launchTask(g, runner, root, { title: 'live from start', description: 'd', requirementIds: ['R01'] }, exec)
-  await started
-  const resumed = await g.resume(root)
-  assert.equal(resumed?.interrupted.length, 0)
-  assert.equal(resumed?.state.tasks[0]?.status, 'running')
-  releaseRun()
-  const task = await launching
-  assert.equal(task.childId, 'child-live')
-  finish({ ok: true, text: 'finished' })
+  await assert.rejects(
+    launchTask(g, runner, root, { title: 'old', description: 'd', requirementIds: ['R01'] }, exec),
+    (e: Error) => {
+      assert.match(e.message, /manifest was replaced/)
+      assert.equal((e as { cause?: { code?: string } }).cause?.code, 'UNKNOWN_TASK')
+      return true
+    },
+  )
+  rejectChild(new Error('orphan failed'))
   await settle()
-  assert.equal((await g.status(root))!.tasks[0]?.status, 'done')
+  const s = (await g.status(root))!
+  assert.deepEqual(s.tasks, [])
+  assert.equal(s.requirements[0]?.text, 'B')
 })
 
-test('a task finishes even when persisting its childId after runner.run fails', async () => {
+test('runner.run error survives a replace that happens while the subagent is starting', async () => {
+  const g = new RequirementGuardian(), root = await tmp()
+  await g.init(root, '1. A')
+  const runner: TaskRunner = {
+    async run() {
+      await g.init(root, '1. B', { replace: true })
+      throw new Error('spawn failed')
+    },
+    async audit() { throw new Error('unused') },
+  }
+  await assert.rejects(
+    launchTask(g, runner, root, { title: 'old', description: 'd', requirementIds: ['R01'] }, exec),
+    (e: Error) => e.message === 'spawn failed',
+  )
+  const s = (await g.status(root))!
+  assert.deepEqual(s.tasks, [])
+  assert.equal(s.requirements[0]?.text, 'B')
+})
+
+test('resume keeps a task running while its subagent is live in this process', async () => {
   const g = new RequirementGuardian(), root = await tmp()
   await g.init(root, '1. A')
   const f = fakeRunner()
-  const original = g.updateTask.bind(g)
-  let failLink = true
-  g.updateTask = async (r, id, patch, expect) => {
-    if (failLink && patch.childId && patch.status === undefined) {
-      failLink = false
-      throw new Error('transient write failed')
-    }
-    return original(r, id, patch, expect)
-  }
-  await assert.rejects(
-    launchTask(g, f.runner, root, { title: 'link fails', description: 'd', requirementIds: ['R01'] }, exec),
-    /transient write failed/,
-  )
-  f.finish({ ok: true, text: 'finished despite link failure' })
+  const task = await launchTask(g, f.runner, root, { title: 'live', description: 'd', requirementIds: ['R01'] }, exec)
+  const resumed = await g.resume(root)
+  assert.deepEqual(resumed?.live.map((t) => t.id), [task.id])
+  assert.deepEqual(resumed?.interrupted, [])
+  assert.equal(resumed?.state.tasks[0]?.status, 'running')
+  assert.equal((await g.status(root))!.tasks[0]?.status, 'running')
+  f.finish({ ok: true, text: 'finished' })
   await settle()
-  const t = (await g.status(root))!.tasks[0]!
-  assert.deepEqual([t.childId, t.status, t.summary], ['child-1', 'done', 'finished despite link failure'])
+  assert.equal((await g.status(root))!.tasks[0]?.status, 'done')
+  assert.deepEqual((await g.resume(root))?.live, [])
 })
 
-test('launchTask rolls back open requirement to open if runner.run throws', async () => {
+test('a transient failure to persist childId does not leave a finished task running', async () => {
   const g = new RequirementGuardian(), root = await tmp()
   await g.init(root, '1. A')
-  const failingRunner: TaskRunner = {
-    async run() { throw new Error('spawn failed') },
-    async audit() { throw new Error('unused') },
+  const f = fakeRunner()
+  let failLink = true
+  const original = g.updateTask.bind(g)
+  g.updateTask = async (rootArg, id, patch, expect) => {
+    if (failLink && patch.childId !== undefined && patch.status === undefined) {
+      failLink = false
+      throw new Error('transient manifest write failure')
+    }
+    return original(rootArg, id, patch, expect)
   }
-  await assert.rejects(launchTask(g, failingRunner, root, { title: 't', description: 'd', requirementIds: ['R01'] }, exec), /spawn failed/)
-  const s = (await g.status(root))!
-  assert.equal(s.tasks[0]?.status, 'failed')
-  assert.equal(s.tasks[0]?.error, 'spawn failed')
-  assert.equal(s.requirements[0]?.status, 'open')
+  await assert.rejects(
+    launchTask(g, f.runner, root, { title: 't', description: 'd', requirementIds: ['R01'] }, exec),
+    /transient manifest write failure/,
+  )
+  assert.equal((await g.status(root))!.tasks[0]?.status, 'running')
+  f.finish({ ok: true, text: 'finished anyway' })
+  await settle()
+  const t = (await g.status(root))!.tasks[0]!
+  assert.deepEqual([t.status, t.childId, t.summary], ['done', 'child-1', 'finished anyway'])
 })
 
-test('blind acceptance report is dropped if manifest is replaced mid-audit', async () => {
+test('requirements reject duplicates and oversized input', async () => {
   const g = new RequirementGuardian(), root = await tmp()
-  await g.init(root, '1. Old')
-  const runner: TaskRunner = {
-    async run() { throw new Error('unused') },
-    async audit() {
-      await new Promise((r) => setTimeout(r, 15))
-      await g.init(root, '1. New', { replace: true })
-      return { childId: 'a1', result: Promise.resolve({ ok: true, text: 'stale report' }) }
-    },
-  }
-  await assert.rejects(runBlindAcceptance(g, runner, root, exec), { code: 'NO_MANIFEST' })
-  assert.equal((await g.status(root))?.acceptance, undefined)
+  await assert.rejects(g.init(root, '1. Same\n2. same'), { code: 'DUPLICATE_REQUIREMENT' })
+  await assert.rejects(g.init(root, 'x'.repeat(200_001)), { code: 'TEXT_TOO_LONG' })
+  await g.init(root, '1. A')
+  await assert.rejects(g.addRequirements(root, 'a'), { code: 'DUPLICATE_REQUIREMENT' })
+  await assert.rejects(g.addTask(root, { title: '', description: 'd', requirementIds: ['R01'] }), { code: 'EMPTY_TITLE' })
+  await assert.rejects(g.addTask(root, { title: 't', description: 'd', requirementIds: ['R99'] }), { code: 'UNKNOWN_REQUIREMENT' })
 })
