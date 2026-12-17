@@ -1,10 +1,42 @@
 - insert:
-    - id: guardian
-      name: 'dsh-requirement-guardian'
+    - id: schopfloor
+      name: 'dsh-schopfloor'
       config: {}
-    - id: guardian-skill-filesystem
+    - id: preset-schopfloor-auditor
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: schopfloor-auditor
+        name: Schopfloor auditor
+        description: Read-only blind acceptance reviewer for dsh-schopfloor
+        order: 90
+        plugins:
+          - id: schopfloor-auditor-persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |
+                You are an independent acceptance reviewer. Inspect the project files and check each requirement against what is really there.
+                Reply with a list of mismatches: for each, quote the requirement and say what is missing or wrong.
+                If everything matches, reply exactly: "No mismatches".
+              complete: true
+              includeRuntimeContext: false
+          - id: schopfloor-auditor-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              read: true
+              readImage: false
+              write: false
+              edit: false
+              applyPatch: false
+          - id: schopfloor-auditor-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: schopfloor-auditor-guard
+            name: 'dsh-schopfloor/auditor'
+            config: {}
+    - id: schopfloor-skill-filesystem
       name: '@deepseek-ai/dsh-skill-filesystem'
       config:
-        providerName: dsh-requirement-guardian
+        providerName: dsh-schopfloor
         includeDefaultRoots: true
-        bundledSkillDir: !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('dsh-requirement-guardian/package.json')), 'skills')
+        bundledSkillDir: !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('dsh-schopfloor/package.json')), 'skills')

@@ -1,8 +1,9 @@
 import type { PluginCtx, ToolDefinition, ToolExec, UserQuestionsLike } from './dsh.js'
-import { launchTask, runBlindAcceptance, type TaskRunner } from './orchestrator.js'
+import type { BudgetOptions } from './config.js'
+import { launchTask, redactSecrets, runBlindAcceptance, type TaskRunner } from './orchestrator.js'
 import type { RequirementGuardian } from './service.js'
 import { findProjectRoot } from './store.js'
-import { REQUIREMENT_STATUSES, type GuardianState, type RequirementStatus } from './types.js'
+import { GuardianError, REQUIREMENT_STATUSES, type AttemptRecord, type GuardianState, type RequirementStatus } from './types.js'
 
 export function formatStatus(state: GuardianState): string {
   const done = state.requirements.filter((r) => r.status === 'done').length
@@ -20,6 +21,50 @@ export function formatStatus(state: GuardianState): string {
   return lines.join('\n')
 }
 
+function formatAttempts(label: string, attempts: AttemptRecord[] | undefined): string[] {
+  if (!attempts || attempts.length === 0) return [`${label}: no attempt records.`]
+  const lines = [`${label} (${attempts.length} attempt(s)):`]
+  attempts.forEach((attempt, index) => {
+    const parts = [
+      `#${index + 1}`, `role=${attempt.role}`, `at=${redactSecrets(attempt.at)}`,
+      `classification=${attempt.classification}`, `fallback=${attempt.fallback}`,
+      ...(attempt.slot !== undefined ? [`slot=${redactSecrets(attempt.slot)}`] : []),
+      ...(attempt.provider !== undefined ? [`provider=${redactSecrets(attempt.provider)}`] : []),
+      ...(attempt.model !== undefined ? [`model=${redactSecrets(attempt.model)}`] : []),
+      ...(attempt.reasoningEffort !== undefined ? [`reasoningEffort=${redactSecrets(attempt.reasoningEffort)}`] : []),
+      ...(attempt.maxTokens !== undefined ? [`maxTokens=${attempt.maxTokens}`] : []),
+      ...(attempt.fallbackReason !== undefined ? [`fallbackReason=${redactSecrets(attempt.fallbackReason)}`] : []),
+    ]
+    lines.push(`  ${parts.join(' ')}`)
+  })
+  return lines
+}
+
+/**
+ * Status for guardian_status: the classic summary plus the sanitized attempt
+ * journal and advisory budget counters. Budgets never block work and token
+ * usage is reported as unknown because DSH does not expose exact usage.
+ */
+export function formatStatusReport(state: GuardianState, budget?: BudgetOptions): string {
+  const lines = ['', 'Attempt journal (advisory, sanitized):']
+  for (const task of state.tasks) lines.push(...formatAttempts(`${task.id} [${task.status}] ${task.title}`, task.attempts))
+  if (state.acceptance) lines.push(...formatAttempts(`Last blind acceptance (${state.acceptance.at})`, state.acceptance.attempts))
+  lines.push('', 'Budget (advisory only — never blocks tasks or acceptance):')
+  if (!budget) {
+    lines.push('  not configured.')
+  } else {
+    const recorded = state.tasks.reduce((sum, task) => sum + (task.attempts?.length ?? 0), 0)
+      + (state.acceptance?.attempts?.length ?? 0)
+    lines.push(
+      `  requests: ${recorded} recorded attempt(s)${budget.maxRequests !== undefined ? `; advisory maxRequests=${budget.maxRequests} (not a hard limit)` : '; advisory maxRequests not set'}`,
+    )
+    lines.push(
+      `  tokens: unknown (DSH does not expose exact token usage)${budget.maxTokens !== undefined ? `; advisory maxTokens=${budget.maxTokens} (not a hard limit)` : '; advisory maxTokens not set'}`,
+    )
+  }
+  return `${formatStatus(state)}${lines.join('\n')}`
+}
+
 /**
  * Смена статуса требования. `cancelled` — только после «да» пользователя в диалоге DSH
  * (намерение `approval`); без сервиса вопросов, при «нет» или пропуске статус не меняется.
@@ -34,12 +79,13 @@ export async function decideRequirementStatus(
   if (args.status === 'cancelled') {
     if (!ask) return { changed: false, message: 'Cancelling a requirement needs the user to confirm in a dialog, but the user-questions service is unavailable. Status unchanged.' }
     const state = await guardian.status(root)
-    const req = state?.requirements.find((r) => r.id === args.id)
-    if (!req) await guardian.setRequirementStatus(root, args.id, 'cancelled') // бросает NO_MANIFEST/UNKNOWN_REQUIREMENT
-    expectManifestCreatedAt = state!.createdAt
+    if (!state) throw new GuardianError('NO_MANIFEST', 'No manifest yet. Call guardian_init first.')
+    const req = state.requirements.find((r) => r.id === args.id)
+    if (!req) throw new GuardianError('UNKNOWN_REQUIREMENT', `Unknown requirement ID: ${args.id}.`)
+    expectManifestCreatedAt = state.createdAt
     const reply = await ask.ask({
       questions: [{
-        id: 'cancel', question: `Cancel requirement ${args.id}?`, detail: req?.text,
+        id: 'cancel', question: `Cancel requirement ${args.id}?`, detail: req.text,
         options: [{ label: 'Yes' }, { label: 'No' }],
         intent: { kind: 'approval', approve: 'Yes', reject: 'No' },
       }],
@@ -53,9 +99,11 @@ export async function decideRequirementStatus(
 
 const text = (description: string) => ({ type: 'string', description })
 
-export function registerTools(ctx: PluginCtx, guardian: RequirementGuardian, runner: TaskRunner): void {
+export function registerTools(
+  ctx: PluginCtx, guardian: RequirementGuardian, runner: TaskRunner, budget?: BudgetOptions,
+): void {
   const rootOf = (exec: ToolExec): string => {
-    if (!exec.agent) throw new Error('Guardian tools need a calling agent.')
+    if (!exec.agent) throw new GuardianError('INVALID_ARGUMENT', 'Schopfloor tools need a calling agent.')
     const root = findProjectRoot(ctx.workingDirectory.get(exec.agent.session))
     guardian.rememberSession(exec.agent.session.id, root)
     return root
@@ -63,24 +111,36 @@ export function registerTools(ctx: PluginCtx, guardian: RequirementGuardian, run
   const tool = (
     name: string, description: string, props: Record<string, unknown>, required: string[],
     run: (args: any, exec: ToolExec, root: string) => Promise<string>,
-  ): ToolDefinition => ({
-    name, description,
-    parameters: { type: 'object', properties: props, ...(required.length ? { required } : {}) },
-    output: { schema: {}, render: (_a, v) => [{ type: 'text', text: String(v) }] },
-    execute: (args, exec) => run(args ?? {}, exec, rootOf(exec)),
-  })
+  ): ToolDefinition => {
+    const allowed = new Set(Object.keys(props))
+    return {
+      name, description,
+      parameters: { type: 'object', properties: props, additionalProperties: false, ...(required.length ? { required } : {}) },
+      output: { schema: {}, render: (_a, v) => [{ type: 'text', text: String(v) }] },
+      execute: async (rawArgs, exec) => {
+        const args = rawArgs ?? {}
+        if (typeof args !== 'object' || Array.isArray(args)) {
+          throw new GuardianError('INVALID_ARGUMENT', 'Tool arguments must be an object.')
+        }
+        for (const key of Object.keys(args)) {
+          if (!allowed.has(key)) throw new GuardianError('INVALID_ARGUMENT', `Unknown argument: ${key}.`)
+        }
+        return run(args, exec, rootOf(exec))
+      },
+    }
+  }
   const need = (v: unknown, name: string): string => {
-    if (typeof v !== 'string') throw new Error(`Parameter "${name}" must be a string.`)
+    if (typeof v !== 'string') throw new GuardianError('INVALID_ARGUMENT', `Parameter "${name}" must be a string.`)
     return v
   }
   const needNonEmpty = (v: unknown, name: string): string => {
     const s = need(v, name).trim()
-    if (!s) throw new Error(`Parameter "${name}" must not be empty.`)
+    if (!s) throw new GuardianError('INVALID_ARGUMENT', `Parameter "${name}" must not be empty.`)
     return s
   }
   const statusOrHint = async (root: string) => {
     const s = await guardian.status(root)
-    return s ? formatStatus(s) : 'No manifest yet. Call guardian_init with the requirements text.'
+    return s ? formatStatusReport(s, budget) : 'No manifest yet. Call guardian_init with the requirements text.'
   }
 
   const defs: ToolDefinition[] = [
@@ -97,28 +157,44 @@ export function registerTools(ctx: PluginCtx, guardian: RequirementGuardian, run
         return `Added: ${added.map((r) => `${r.id} ${r.text}`).join('; ')}`
       }),
     tool('guardian_status', 'Show the manifest: progress, every requirement with its status, active tasks.', {}, [], (_a, _e, root) => statusOrHint(root)),
-    tool('guardian_add_task', 'Create a task bound to one or more requirement IDs and run it in an isolated subagent that sees only the task description and those requirements. You are notified when it finishes; then mark requirements done yourself with guardian_update_requirement.',
-      { title: text('Short task title.'), description: text('What the subagent must do.'), requirementIds: { type: 'array', items: { type: 'string' }, description: 'Requirement IDs, e.g. ["R01","R03"].' } }, ['title', 'description', 'requirementIds'],
+    tool('guardian_add_task', 'Create a task bound to one or more open/in-progress requirement IDs and run it in an isolated subagent that sees only the task description, those requirements and the task\'s declared artifacts and acceptance criteria. Duplicate IDs, unknown IDs and requirements already done or cancelled are rejected. When the task finishes, a deterministic evidence gate checks that every declared artifact exists inside the project root as a regular, readable, non-empty file outside .dsh; if the check fails the task becomes failed with the failures listed in its error and evidence, not done. You are notified when it finishes; then mark requirements done yourself with guardian_update_requirement.',
+      {
+        title: text('Short task title.'),
+        description: text('What the subagent must do.'),
+        requirementIds: { type: 'array', items: { type: 'string' }, description: 'Requirement IDs, e.g. ["R01","R03"].' },
+        artifacts: {
+          type: 'array', items: { type: 'string' },
+          description: 'Optional project-relative file paths the task must produce, e.g. ["src/feature.ts","test/feature.test.ts"]. Not absolute, no drive letters, no empty/"."/".."/".dsh" path segments, no duplicates. Fixed at creation.',
+        },
+        acceptance: {
+          type: 'array', items: { type: 'string' },
+          description: 'Optional acceptance criteria the result must satisfy (each non-empty after trim, no duplicates). Shown verbatim to the subagent. Fixed at creation.',
+        },
+      }, ['title', 'description', 'requirementIds'],
       async (a, exec, root) => {
         if (!Array.isArray(a.requirementIds) || a.requirementIds.some((x: unknown) => typeof x !== 'string')) throw new Error('Parameter "requirementIds" must be an array of strings.')
-        const t = await launchTask(guardian, runner, root, { title: needNonEmpty(a.title, 'title'), description: needNonEmpty(a.description, 'description'), requirementIds: a.requirementIds }, exec)
+        const t = await launchTask(guardian, runner, root, {
+          title: needNonEmpty(a.title, 'title'), description: needNonEmpty(a.description, 'description'),
+          requirementIds: a.requirementIds, artifacts: a.artifacts, acceptance: a.acceptance,
+        }, exec)
         return `Task ${t.id} started in subagent ${t.childId ?? '?'} for ${t.requirementIds.join(', ')}. You will be notified when it finishes.`
       }),
     tool('guardian_update_requirement', 'Set a requirement status: open, in-progress, done or cancelled. Only you change statuses; finished tasks and acceptance reports never do. cancelled needs the user to confirm in a dialog.',
       { id: text('Requirement ID, e.g. R02.'), status: { type: 'string', enum: [...REQUIREMENT_STATUSES], description: 'New status.' }, note: text('Optional note.') }, ['id', 'status'],
       async (a, exec, root) => (await decideRequirementStatus(guardian, root, { id: need(a.id, 'id'), status: a.status, note: a.note === undefined ? undefined : need(a.note, 'note') }, ctx.get('userQuestions') as UserQuestionsLike | undefined, exec)).message),
-    tool('guardian_blind_accept', 'Start a blind acceptance review: a fresh subagent gets only the original requirements text and the project path, and reports mismatches. Waits for the report; it changes no statuses.', {}, [],
+    tool('guardian_blind_accept', 'Start a blind acceptance review: before and independently of the reviewer, a deterministic evidence gate checks all declared artifacts on disk and the result is included in the reviewer prompt and stored in acceptance evidence. A fresh subagent in the read-only schopfloor-auditor preset gets the original requirements text, the project path, declared artifacts and acceptance criteria, and reports mismatches. If the deterministic check fails, the stored report explicitly shows the failure even if the reviewer answers "No mismatches". Its rights are limited to read, glob and grep inside the project (no .dsh/, no edits, no guardian_* tools). Waits for the report; it changes no statuses.', {}, [],
       async (_a, exec, root) => {
         const r = await runBlindAcceptance(guardian, runner, root, exec)
         return r ? `Blind acceptance report:\n${r.report}` : 'No manifest yet. Call guardian_init first.'
       }),
-    tool('guardian_resume', 'Reload the manifest from disk after a crash or restart. Tasks whose subagents are still live in this process stay running; other running tasks are marked interrupted.', {}, [],
+    tool('guardian_resume', 'Reload the manifest from disk after a crash or restart. Running tasks without a live subagent in this process are marked interrupted; still-running tasks stay running.', {}, [],
       async (_a, _e, root) => {
         const r = await guardian.resume(root)
         if (!r) return 'No manifest yet. Call guardian_init with the requirements text.'
         const lost = r.interrupted.length ? `\n\nInterrupted tasks (their subagents were lost; re-run if needed): ${r.interrupted.map((t) => `${t.id} ${t.title}`).join('; ')}` : ''
-        return formatStatus(r.state) + lost
+        const alive = r.live.length ? `\n\nStill running (live subagents in this process): ${r.live.map((t) => `${t.id} ${t.title}`).join('; ')}` : ''
+        return formatStatus(r.state) + alive + lost
       }),
   ]
-  for (const def of defs) ctx.effect(() => ctx.tools.register(def), `dsh-requirement-guardian: ${def.name}`)
+  for (const def of defs) ctx.effect(() => ctx.tools.register(def), `dsh-schopfloor: ${def.name}`)
 }
