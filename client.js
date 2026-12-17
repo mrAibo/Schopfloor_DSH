@@ -6,25 +6,74 @@ window.__ModuleLoader__.load({
     const h = React.createElement
     const TAB_ID = 'dsh-schopfloor:panel'
     const STREAM_PATH = '/guardian/api/events'
+    const MONO = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
 
     const T = {
       en: {
-        title: 'Schopfloor', desc: 'Requirements, tasks and acceptance progress', progress: (n, m) => `${n} of ${m} done`,
-        tasks: 'Tasks', none: 'No tasks yet', acceptance: 'Blind acceptance', noAcceptance: 'No acceptance report yet',
-        connecting: 'Loading…', empty: 'No manifest yet. Ask the model to call guardian_init.', error: 'Cannot load state, retrying…',
-        open: 'open', 'in-progress': 'in progress', done: 'done', cancelled: 'cancelled', running: 'running', failed: 'failed', interrupted: 'interrupted',
+        title: 'Schopfloor', desc: 'Requirements, tasks and acceptance progress',
+        progress: (n, m) => `${n}/${m}`, percent: (n) => `${n}%`,
+        compact: 'Compact', detailed: 'Detailed', view: 'View',
+        reqs: 'Requirements', tasks: 'Tasks', active: 'Active tasks', none: 'No tasks yet',
+        acceptance: 'Blind acceptance', noAcceptance: 'No acceptance report yet',
+        evidence: 'Deterministic evidence', reviewer: 'Reviewer verdict',
+        evidencePass: 'Passed', evidenceFail: 'Failed', evidenceMissing: 'No evidence checks yet',
+        verdictPass: 'No mismatches', verdictFail: 'Mismatches reported', noReview: 'No verdict',
+        attempts: (n) => `${n} attempt(s)`,
+        connecting: 'Loading…', emptyTitle: 'No manifest yet',
+        empty: 'Paste a numbered list of requirements into the chat and ask the model to call guardian_init.',
+        emptySteps: [
+          'Write requirements as a numbered list (1. …, 2. …).',
+          'The agent creates the manifest and starts independent tasks.',
+          'Track progress here; you can ask the agent for the next step.',
+        ],
+        error: 'Cannot load state, retrying…',
+        open: 'open', 'in-progress': 'in progress', done: 'done', cancelled: 'cancelled',
+        running: 'running', failed: 'failed', interrupted: 'interrupted',
+        showDetails: 'Details', hideDetails: 'Hide',
       },
       zh: {
-        title: 'Schopfloor', desc: '需求、任务与验收进度', progress: (n, m) => `${m} 项中已完成 ${n} 项`,
-        tasks: '任务', none: '暂无任务', acceptance: '盲验收', noAcceptance: '尚未生成验收报告',
-        connecting: '加载中…', empty: '尚无需求清单。请让模型调用 guardian_init。', error: '无法加载状态，正在重试…',
-        open: '待办', 'in-progress': '进行中', done: '已完成', cancelled: '已取消', running: '运行中', failed: '失败', interrupted: '已中断',
+        title: 'Schopfloor', desc: '需求、任务与验收进度',
+        progress: (n, m) => `${n}/${m}`, percent: (n) => `${n}%`,
+        compact: '紧凑', detailed: '详细', view: '视图',
+        reqs: '需求', tasks: '任务', active: '进行中的任务', none: '暂无任务',
+        acceptance: '盲验收', noAcceptance: '尚未生成验收报告',
+        evidence: '确定性证据', reviewer: '审查结论',
+        evidencePass: '通过', evidenceFail: '失败', evidenceMissing: '尚未执行证据检查',
+        verdictPass: '未发现差异', verdictFail: '发现差异', noReview: '暂无结论',
+        attempts: (n) => `${n} 次尝试`,
+        connecting: '加载中…', emptyTitle: '尚无需求清单',
+        empty: '在对话中粘贴编号需求列表，并让模型调用 guardian_init。',
+        emptySteps: [
+          '用编号列表写需求（1. …，2. …）。',
+          '代理会创建清单并启动独立任务。',
+          '在此查看进度，也可以让代理继续下一步。',
+        ],
+        error: '无法加载状态，正在重试…',
+        open: '待办', 'in-progress': '进行中', done: '已完成', cancelled: '已取消',
+        running: '运行中', failed: '失败', interrupted: '已中断',
+        showDetails: '详情', hideDetails: '收起',
       },
       ru: {
-        title: 'Schopfloor', desc: 'Требования, задачи и ход приёмки', progress: (n, m) => `${n} из ${m} готово`,
-        tasks: 'Задачи', none: 'Задач пока нет', acceptance: 'Слепая приёмка', noAcceptance: 'Отчёт о приёмке ещё не готов',
-        connecting: 'Загрузка…', empty: 'Манифеста пока нет. Попросите модель вызвать guardian_init.', error: 'Не удалось загрузить состояние, повтор…',
-        open: 'открыто', 'in-progress': 'в работе', done: 'готово', cancelled: 'отменено', running: 'выполняется', failed: 'ошибка', interrupted: 'прервано',
+        title: 'Schopfloor', desc: 'Требования, задачи и ход приёмки',
+        progress: (n, m) => `${n}/${m}`, percent: (n) => `${n}%`,
+        compact: 'Компактно', detailed: 'Подробно', view: 'Вид',
+        reqs: 'Требования', tasks: 'Задачи', active: 'Активные задачи', none: 'Задач пока нет',
+        acceptance: 'Слепая приёмка', noAcceptance: 'Отчёт о приёмке ещё не готов',
+        evidence: 'Детерминированная проверка', reviewer: 'Вердикт ревьюера',
+        evidencePass: 'Пройдена', evidenceFail: 'Провалена', evidenceMissing: 'Проверок ещё не было',
+        verdictPass: 'No mismatches', verdictFail: 'Есть расхождения', noReview: 'Нет вердикта',
+        attempts: (n) => `попыток: ${n}`,
+        connecting: 'Загрузка…', emptyTitle: 'Манифеста пока нет',
+        empty: 'Вставьте в чат нумерованный список требований и попросите модель вызвать guardian_init.',
+        emptySteps: [
+          'Напишите требования нумерованным списком (1. …, 2. …).',
+          'Агент создаст манифест и запустит независимые задачи.',
+          'Следите за прогрессом здесь; следующий шаг можно попросить у агента.',
+        ],
+        error: 'Не удалось загрузить состояние, повтор…',
+        open: 'открыто', 'in-progress': 'в работе', done: 'готово', cancelled: 'отменено',
+        running: 'выполняется', failed: 'ошибка', interrupted: 'прервано',
+        showDetails: 'Подробнее', hideDetails: 'Свернуть',
       },
     }
 
@@ -32,10 +81,20 @@ window.__ModuleLoader__.load({
       open: 'var(--dsw-alias-label-tertiary)',
       'in-progress': 'var(--dsw-alias-state-business-primary)',
       done: 'var(--dsw-alias-state-success-primary)',
-      cancelled: 'var(--dsw-alias-label-error)',
+      cancelled: 'var(--dsw-alias-state-idle-primary)',
       running: 'var(--dsw-alias-state-business-primary)',
       failed: 'var(--dsw-alias-label-error)',
       interrupted: 'var(--dsw-alias-state-idle-primary)',
+    }
+
+    const STATUS_ICON = {
+      open: '○',
+      'in-progress': '◐',
+      done: '✓',
+      cancelled: '–',
+      running: '◐',
+      failed: '!',
+      interrupted: '‖',
     }
 
     /** Язык DSH (ctx.locale), иначе язык браузера; по умолчанию en. */
@@ -50,9 +109,32 @@ window.__ModuleLoader__.load({
       try { return new Date(value).toLocaleString() } catch { return String(value || '') }
     }
 
+    function formatDuration(ms) {
+      if (!Number.isFinite(ms) || ms < 0) return ''
+      const total = Math.floor(ms / 1000)
+      const minutes = Math.floor(total / 60)
+      const seconds = total % 60
+      if (minutes === 0) return `${seconds}s`
+      return `${minutes}m ${String(seconds).padStart(2, '0')}s`
+    }
+
+    function startedAt(task) {
+      const raw = task && task.attempts && task.attempts.length ? task.attempts[0].at : task && task.createdAt
+      const value = Date.parse(raw || '')
+      return Number.isFinite(value) ? value : undefined
+    }
+
+    function verdictOf(report) {
+      const text = String(report || '').trim()
+      return /^No mismatches[.!]?$/i.test(text) ? 'pass' : 'fail'
+    }
+
     function Panel(props) {
       const { locale, session } = props
       const [snap, setSnap] = React.useState({ root: null, state: undefined, error: false, loaded: false })
+      const [mode, setMode] = React.useState('compact')
+      const [expanded, setExpanded] = React.useState({})
+      const [now, setNow] = React.useState(Date.now())
       const [, bump] = React.useReducer((n) => n + 1, 0)
 
       React.useEffect(() => {
@@ -130,52 +212,178 @@ window.__ModuleLoader__.load({
         try { return locale && locale.subscribe ? locale.subscribe(bump) : undefined } catch { return undefined }
       }, [locale])
 
-      const t = dict(locale)
       const st = snap.state
-      const box = { padding: 12, fontSize: 13, color: 'var(--dsw-alias-label-primary)', overflow: 'auto', height: '100%', boxSizing: 'border-box' }
+      const anyRunning = Boolean(st && (st.tasks || []).some((x) => x.status === 'running'))
+      React.useEffect(() => {
+        if (!anyRunning) return undefined
+        let timer
+        const tick = () => {
+          setNow(Date.now())
+          timer = setTimeout(tick, 1000)
+        }
+        timer = setTimeout(tick, 1000)
+        return () => clearTimeout(timer)
+      }, [anyRunning])
+
+      const t = dict(locale)
+      const box = { padding: 12, fontSize: 13, color: 'var(--dsw-alias-label-primary)', overflow: 'auto', height: '100%', boxSizing: 'border-box', lineHeight: 1.4 }
       const muted = { color: 'var(--dsw-alias-label-secondary)' }
       const errStyle = { ...muted, color: 'var(--dsw-alias-label-error)', marginBottom: 8 }
+      const buttonStyle = {
+        font: 'inherit', fontSize: 11, padding: '2px 8px', borderRadius: 6, cursor: 'pointer',
+        border: '1px solid var(--dsw-alias-border-l2)', background: 'transparent', color: 'var(--dsw-alias-label-secondary)',
+      }
+      const activeButtonStyle = { ...buttonStyle, color: 'var(--dsw-alias-label-primary)' }
+      const sectionStyle = { marginTop: 14, marginBottom: 4, fontWeight: 600 }
+      const cardStyle = { border: '1px solid var(--dsw-alias-border-l2)', borderRadius: 8, padding: 8, marginTop: 8 }
       const err = snap.error ? h('div', { style: errStyle }, t.error) : null
-      if (!st) return h('div', { style: box }, err, h('div', { style: muted }, snap.loaded ? t.empty : t.connecting))
+
+      if (!st) {
+        return h('div', { style: box }, err,
+          h('div', { style: { fontWeight: 600, fontSize: 14, marginBottom: 6 } }, t.emptyTitle),
+          h('div', { style: muted }, snap.loaded ? t.empty : t.connecting),
+          snap.loaded
+            ? h('ol', { style: { ...muted, marginTop: 8, paddingLeft: 18 } },
+              t.emptySteps.map((step, index) => h('li', { key: index, style: { marginBottom: 3 } }, step)))
+            : null)
+      }
 
       const reqs = st.requirements || []
-      const done = reqs.filter((r) => r.status === 'done').length
       const tasks = st.tasks || []
+      const done = reqs.filter((r) => r.status === 'done').length
       const pct = reqs.length ? Math.round((done / reqs.length) * 100) : 0
       const colorOf = (status) => STATUS_COLOR[status] || 'var(--dsw-alias-label-tertiary)'
+      const iconOf = (status) => STATUS_ICON[status] || '•'
+      const running = tasks.filter((x) => x.status === 'running')
+      const toggle = (id) => setExpanded((previous) => ({ ...previous, [id]: !previous[id] }))
+
+      const header = h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 10 } },
+        h('span', { style: { fontWeight: 600, fontSize: 14 } }, t.title),
+        h('div', { style: { display: 'flex', gap: 4 }, role: 'group', 'aria-label': t.view },
+          ['compact', 'detailed'].map((key) => h('button', {
+            key, type: 'button', title: t[key], 'aria-pressed': mode === key,
+            onClick: () => setMode(key), style: mode === key ? activeButtonStyle : buttonStyle,
+          }, t[key]))))
+
+      const activeSection = running.length
+        ? h('div', { style: cardStyle },
+          h('div', { style: { fontSize: 11, ...muted, marginBottom: 4, textTransform: 'uppercase', letterSpacing: 0.4 } }, t.active),
+          running.map((x) => {
+            const started = startedAt(x)
+            const elapsed = started === undefined ? '' : formatDuration(now - started)
+            return h('div', { key: x.id, style: { display: 'flex', gap: 6, alignItems: 'flex-start', padding: '3px 0' } },
+              h('span', { title: t[x.status] || x.status, 'aria-hidden': 'true', style: { flex: 'none', width: 16, color: colorOf(x.status), fontWeight: 700 } }, iconOf(x.status)),
+              h('span', { style: { flex: 'none', ...muted } }, x.id),
+              h('div', { style: { minWidth: 0, flex: 1 } },
+                h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '2px 6px', alignItems: 'baseline' } },
+                  h('span', { style: { fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '100%' } }, x.title),
+                  h('span', { style: { fontSize: 11, ...muted, fontVariantNumeric: 'tabular-nums' } }, elapsed),
+                  h('span', { style: { fontSize: 11, ...muted } }, x.requirementIds.join(', ')))))
+          }))
+        : null
+
+      const requirementRows = reqs.map((r) => {
+        const open = Boolean(expanded[r.id])
+        const long = String(r.text || '').length > 90 || Boolean(r.note)
+        return h('div', { key: r.id, style: { display: 'flex', gap: 6, alignItems: 'flex-start', padding: '5px 0', borderTop: '1px solid var(--dsw-alias-border-l2)' } },
+          h('span', { title: t[r.status] || r.status, 'aria-hidden': 'true', style: { flex: 'none', width: 16, color: colorOf(r.status), fontWeight: 700, marginTop: 1 } }, iconOf(r.status)),
+          h('span', { style: { flex: 'none', ...muted, fontVariantNumeric: 'tabular-nums' } }, r.id),
+          h('div', { style: { minWidth: 0, flex: 1 } },
+            h('div', { style: { whiteSpace: (mode === 'detailed' || open) ? 'pre-wrap' : 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', overflowWrap: 'anywhere' } }, r.text),
+            h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '2px 8px', alignItems: 'center', marginTop: 2 } },
+              h('span', { style: { fontSize: 11, color: colorOf(r.status) } }, t[r.status] || r.status),
+              long
+                ? h('button', {
+                  type: 'button', 'aria-expanded': open, title: open ? t.hideDetails : t.showDetails,
+                  onClick: () => toggle(r.id),
+                  style: { ...buttonStyle, border: 'none', padding: '0 2px' },
+                }, (open ? '▾ ' : '▸ ') + (open ? t.hideDetails : t.showDetails))
+                : null),
+            open
+              ? h('blockquote', { style: { margin: '6px 0 0', padding: '6px 8px', borderLeft: '2px solid var(--dsw-alias-border-l2)', fontFamily: MONO, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontSize: 12 } }, r.text)
+              : null,
+            (r.note && (mode === 'detailed' || open))
+              ? h('div', { style: { ...muted, marginTop: 4, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' } }, r.note)
+              : null))
+      })
+
+      const taskRows = tasks.length
+        ? tasks.map((x) => {
+          const open = Boolean(expanded[x.id])
+          const started = startedAt(x)
+          const elapsed = x.status === 'running' && started !== undefined ? formatDuration(now - started) : ''
+          return h('div', { key: x.id, style: { display: 'flex', gap: 6, alignItems: 'flex-start', padding: '5px 0', borderTop: '1px solid var(--dsw-alias-border-l2)' } },
+            h('span', { title: t[x.status] || x.status, 'aria-hidden': 'true', style: { flex: 'none', width: 16, color: colorOf(x.status), fontWeight: 700, marginTop: 1 } }, iconOf(x.status)),
+            h('span', { style: { flex: 'none', ...muted, fontVariantNumeric: 'tabular-nums' } }, x.id),
+            h('div', { style: { minWidth: 0, flex: 1 } },
+              h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '2px 6px', alignItems: 'baseline' } },
+                h('span', { style: { fontWeight: 500 } }, x.title),
+                h('span', { style: { fontSize: 11, color: colorOf(x.status) } }, t[x.status] || x.status),
+                elapsed ? h('span', { style: { fontSize: 11, ...muted, fontVariantNumeric: 'tabular-nums' } }, elapsed) : null,
+                h('span', { style: { fontSize: 11, ...muted } }, x.requirementIds.join(', ')),
+                String(x.description || '').length > 80
+                  ? h('button', {
+                    type: 'button', 'aria-expanded': open, title: open ? t.hideDetails : t.showDetails,
+                    onClick: () => toggle(x.id),
+                    style: { ...buttonStyle, border: 'none', padding: '0 2px' },
+                  }, (open ? '▾ ' : '▸ ') + (open ? t.hideDetails : t.showDetails))
+                  : null),
+              (mode === 'detailed' || open)
+                ? h('div', { style: { ...muted, marginTop: 4, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' } }, x.description)
+                : null,
+              (x.attempts && x.attempts.length)
+                ? h('div', { style: { ...muted, fontSize: 11, marginTop: 2 } }, t.attempts(x.attempts.length))
+                : null,
+              x.error ? h('div', { style: { ...errStyle, marginBottom: 0, marginTop: 4, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' } }, x.error) : null,
+              (!x.error && x.summary) ? h('div', { style: { ...muted, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', marginTop: 2 } }, x.summary) : null))
+        })
+        : [h('div', { key: 'none', style: muted }, t.none)]
+
+      const acceptance = st.acceptance
+        ? h('div', { style: { ...cardStyle } },
+          h('div', { style: { ...muted, fontSize: 11, marginBottom: 6 } }, formatTime(st.acceptance.at)),
+          h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 8 } },
+            h('div', { style: { flex: '1 1 150px', minWidth: 0 } },
+              h('div', { style: { fontSize: 11, ...muted, marginBottom: 3, textTransform: 'uppercase', letterSpacing: 0.4 } }, t.evidence),
+              st.acceptance.evidence
+                ? h('div', {
+                  style: {
+                    fontSize: 12, fontWeight: 600, marginBottom: 4,
+                    color: st.acceptance.evidence.ok ? 'var(--dsw-alias-state-success-primary)' : 'var(--dsw-alias-label-error)',
+                  },
+                }, st.acceptance.evidence.ok ? t.evidencePass : t.evidenceFail)
+                : h('div', { style: { ...muted, fontSize: 12 } }, t.evidenceMissing),
+              st.acceptance.evidence && !st.acceptance.evidence.ok
+                ? (st.acceptance.evidence.failures || []).map((item, index) => h('div', {
+                  key: index, style: { ...errStyle, marginBottom: 2, fontSize: 11, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' },
+                }, `${item.taskId}${item.artifact ? ' · ' + item.artifact : ''}: ${item.code} — ${item.message}`))
+                : null),
+            h('div', { style: { flex: '1 1 150px', minWidth: 0 } },
+              h('div', { style: { fontSize: 11, ...muted, marginBottom: 3, textTransform: 'uppercase', letterSpacing: 0.4 } }, t.reviewer),
+              h('div', {
+                style: {
+                  fontSize: 12, fontWeight: 600, marginBottom: 4,
+                  color: verdictOf(st.acceptance.report) === 'pass' ? 'var(--dsw-alias-state-success-primary)' : 'var(--dsw-alias-label-error)',
+                },
+              }, verdictOf(st.acceptance.report) === 'pass' ? t.verdictPass : t.verdictFail),
+              h('div', { style: { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontFamily: MONO, fontSize: 12 } }, st.acceptance.report))))
+        : h('div', { style: muted }, t.noAcceptance)
 
       return h('div', { style: box },
         err,
-        h('div', { style: { marginBottom: 4, fontWeight: 600 } }, t.progress(done, reqs.length)),
-        h('div', { style: { height: 6, borderRadius: 3, background: 'var(--dsw-alias-border-l2)', marginBottom: 12 } },
+        header,
+        h('div', { style: { display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 4 } },
+          h('span', { style: { fontWeight: 600, fontSize: 18, fontVariantNumeric: 'tabular-nums' } }, t.progress(done, reqs.length)),
+          h('span', { style: { ...muted, fontSize: 11 } }, t.percent(pct))),
+        h('div', { style: { height: 6, borderRadius: 3, background: 'var(--dsw-alias-border-l2)', marginBottom: 10 } },
           h('div', { style: { width: pct + '%', height: '100%', borderRadius: 3, background: 'var(--dsw-alias-state-success-primary)' } })),
-        reqs.map((r) => h('div', { key: r.id, style: { display: 'flex', gap: 8, alignItems: 'flex-start', padding: '4px 0' } },
-          h('span', { title: t[r.status], style: { flex: 'none', width: 8, height: 8, borderRadius: 4, marginTop: 5, background: colorOf(r.status) } }),
-          h('span', { style: { flex: 'none', ...muted } }, r.id),
-          h('div', { style: { minWidth: 0, flex: '1' } },
-            h('div', null,
-              h('span', { style: r.status === 'cancelled' ? { textDecoration: 'line-through', ...muted } : undefined }, r.text),
-              ' ',
-              h('span', { style: { fontSize: 11, color: colorOf(r.status), whiteSpace: 'nowrap' } }, t[r.status] || r.status)),
-            r.note ? h('div', { style: { ...muted, marginTop: 2, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' } }, r.note) : null))),
-        h('div', { style: { marginTop: 14, marginBottom: 4, fontWeight: 600 } }, t.tasks),
-        tasks.length
-          ? tasks.map((x) => h('div', { key: x.id, style: { padding: '4px 0' } },
-            h('div', null,
-              `${x.id} ${x.title} `,
-              h('span', { style: { ...muted, color: colorOf(x.status) } }, t[x.status] || x.status),
-              h('span', { style: muted }, ' · ' + x.requirementIds.join(', '))),
-            x.error ? h('div', { style: { ...errStyle, marginBottom: 0, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' } }, x.error) : null,
-            (!x.error && x.summary) ? h('div', { style: { ...muted, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' } }, x.summary) : null))
-          : h('div', { style: muted }, t.none),
-        h('div', { style: { marginTop: 14 } },
-          h('div', { style: { marginBottom: 4, fontWeight: 600 } }, t.acceptance),
-          st.acceptance
-            ? [
-              h('div', { key: 'at', style: { ...muted, fontSize: 11, marginBottom: 4 } }, formatTime(st.acceptance.at)),
-              h('div', { key: 'report', style: { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' } }, st.acceptance.report),
-            ]
-            : h('div', { style: muted }, t.noAcceptance)))
+        activeSection,
+        h('div', { style: sectionStyle }, t.reqs),
+        requirementRows.length ? requirementRows : h('div', { style: muted }, t.none),
+        h('div', { style: sectionStyle }, t.tasks),
+        taskRows,
+        h('div', { style: sectionStyle }, t.acceptance),
+        acceptance)
     }
 
     return {

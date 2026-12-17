@@ -4,7 +4,7 @@ import type {
   SubagentActivationLike, SubagentsLike, ToolExec,
 } from './dsh.js'
 import {
-  DEFAULT_MAX_TASK_DEPTH, expandRoleCandidates,
+  DEFAULT_MAX_CONCURRENT_TASKS, DEFAULT_MAX_TASK_DEPTH, expandRoleCandidates,
   type RoleModelConfig, type RoleModels, type TaskLimits, type TaskToolPolicy,
 } from './config.js'
 import { evidence } from './gates.js'
@@ -743,6 +743,7 @@ function finalAttempts(
 export async function launchTask(
   guardian: RequirementGuardian, runner: TaskRunner, root: string,
   input: NewTaskInput, exec: ToolExec,
+  options: { onSettled?: () => void } = {},
 ): Promise<Task> {
   const { task, requirements: reqs, promotedIds, manifestCreatedAt } = await guardian.addTaskWithRequirements(root, input)
   guardian.markTaskLive(root, task.id, task.createdAt)
@@ -798,7 +799,10 @@ export async function launchTask(
       childId: handle.childId, status: 'failed', error: shorten(redactSecrets(e.message), LIMITS.taskError),
     }, mine, { attempts: taskAttempts }))
     .catch(() => undefined) // если и запись не удалась, задачу подберёт guardian_resume.
-    .finally(() => guardian.releaseTask(root, task.id, task.createdAt))
+    .finally(() => {
+      guardian.releaseTask(root, task.id, task.createdAt)
+      options.onSettled?.()
+    })
   try {
     return await guardian.updateTask(
       root, task.id, { childId: handle.childId }, { createdAt: task.createdAt }, { attempts: startAttempts },
@@ -814,6 +818,49 @@ export async function launchTask(
     void donePromise
     throw e
   }
+}
+
+export interface TaskBatchResult {
+  index: number
+  ok: boolean
+  task?: Task
+  error?: string
+}
+
+/**
+ * Starts several independent tasks in parallel, bounded by `limits.maxConcurrentTasks`, and waits until every
+ * finished task has been written back to the manifest. Each task still has exactly one subagent at a time;
+ * this only lets distinct tasks run concurrently. A failed start does not cancel the other tasks in the batch.
+ */
+export async function launchTasks(
+  guardian: RequirementGuardian, runner: TaskRunner, root: string,
+  inputs: NewTaskInput[], exec: ToolExec,
+  options: { concurrency?: number } = {},
+): Promise<TaskBatchResult[]> {
+  if (inputs.length === 0) return []
+  const requested = options.concurrency ?? DEFAULT_MAX_CONCURRENT_TASKS
+  const workers = Math.max(1, Math.min(Math.floor(requested), inputs.length))
+  const results: TaskBatchResult[] = new Array(inputs.length)
+  let next = 0
+  const worker = async () => {
+    for (;;) {
+      const index = next++
+      if (index >= inputs.length) return
+      let settle!: () => void
+      const settled = new Promise<void>((resolve) => { settle = resolve })
+      try {
+        const started = await launchTask(guardian, runner, root, inputs[index]!, exec, { onSettled: settle })
+        await settled
+        const state = await guardian.status(root)
+        const finalTask = state?.tasks.find((t) => t.id === started.id && t.createdAt === started.createdAt)
+        results[index] = { index, ok: true, task: finalTask ?? started }
+      } catch (e) {
+        results[index] = { index, ok: false, error: redactSecrets(e instanceof Error ? e.message : String(e)) }
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: workers }, () => worker()))
+  return results
 }
 
 /** Слепая приёмка: ждёт отчёт и сохраняет его; статусы требований не меняет (G06). */

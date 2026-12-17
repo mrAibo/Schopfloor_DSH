@@ -1,9 +1,10 @@
 import type { PluginCtx, ToolDefinition, ToolExec, UserQuestionsLike } from './dsh.js'
-import type { BudgetOptions } from './config.js'
-import { launchTask, redactSecrets, runBlindAcceptance, type TaskRunner } from './orchestrator.js'
+import { DEFAULT_MAX_CONCURRENT_TASKS, type BudgetOptions } from './config.js'
+import { launchTask, launchTasks, redactSecrets, runBlindAcceptance, shorten, type TaskRunner } from './orchestrator.js'
 import type { RequirementGuardian } from './service.js'
 import { findProjectRoot } from './store.js'
 import { GuardianError, REQUIREMENT_STATUSES, type AttemptRecord, type GuardianState, type RequirementStatus } from './types.js'
+import { validateTaskFields } from './validation.js'
 
 export function formatStatus(state: GuardianState): string {
   const done = state.requirements.filter((r) => r.status === 'done').length
@@ -101,6 +102,7 @@ const text = (description: string) => ({ type: 'string', description })
 
 export function registerTools(
   ctx: PluginCtx, guardian: RequirementGuardian, runner: TaskRunner, budget?: BudgetOptions,
+  maxConcurrentTasks?: number,
 ): void {
   const rootOf = (exec: ToolExec): string => {
     if (!exec.agent) throw new GuardianError('INVALID_ARGUMENT', 'Schopfloor tools need a calling agent.')
@@ -143,6 +145,22 @@ export function registerTools(
     return s ? formatStatusReport(s, budget) : 'No manifest yet. Call guardian_init with the requirements text.'
   }
 
+  const taskProperties = {
+    title: text('Short task title.'),
+    description: text('What the subagent must do.'),
+    requirementIds: { type: 'array', items: { type: 'string' }, description: 'Requirement IDs, e.g. ["R01","R03"].' },
+    artifacts: {
+      type: 'array', items: { type: 'string' },
+      description: 'Optional project-relative file paths the task must produce, e.g. ["src/feature.ts","test/feature.test.ts"]. Not absolute, no drive letters, no empty/"."/".."/".dsh" path segments, no duplicates. Fixed at creation.',
+    },
+    acceptance: {
+      type: 'array', items: { type: 'string' },
+      description: 'Optional acceptance criteria the result must satisfy (each non-empty after trim, no duplicates). Shown verbatim to the subagent. Fixed at creation.',
+    },
+  } as const
+  const batchLimit = 16
+  const concurrency = Math.max(1, Math.min(maxConcurrentTasks ?? DEFAULT_MAX_CONCURRENT_TASKS, DEFAULT_MAX_CONCURRENT_TASKS))
+
   const defs: ToolDefinition[] = [
     tool('guardian_init', 'Create the numbered requirements manifest from the user\'s requirements text (a list or free text). Refuses if a manifest exists unless replace is true (the old one is archived).',
       { text: text('The requirements, verbatim as the user gave them.'), replace: { type: 'boolean', description: 'Replace an existing manifest (it is archived first).' } }, ['text'],
@@ -158,19 +176,7 @@ export function registerTools(
       }),
     tool('guardian_status', 'Show the manifest: progress, every requirement with its status, active tasks.', {}, [], (_a, _e, root) => statusOrHint(root)),
     tool('guardian_add_task', 'Create a task bound to one or more open/in-progress requirement IDs and run it in an isolated subagent that sees only the task description, those requirements and the task\'s declared artifacts and acceptance criteria. Duplicate IDs, unknown IDs and requirements already done or cancelled are rejected. When the task finishes, a deterministic evidence gate checks that every declared artifact exists inside the project root as a regular, readable, non-empty file outside .dsh; if the check fails the task becomes failed with the failures listed in its error and evidence, not done. You are notified when it finishes; then mark requirements done yourself with guardian_update_requirement.',
-      {
-        title: text('Short task title.'),
-        description: text('What the subagent must do.'),
-        requirementIds: { type: 'array', items: { type: 'string' }, description: 'Requirement IDs, e.g. ["R01","R03"].' },
-        artifacts: {
-          type: 'array', items: { type: 'string' },
-          description: 'Optional project-relative file paths the task must produce, e.g. ["src/feature.ts","test/feature.test.ts"]. Not absolute, no drive letters, no empty/"."/".."/".dsh" path segments, no duplicates. Fixed at creation.',
-        },
-        acceptance: {
-          type: 'array', items: { type: 'string' },
-          description: 'Optional acceptance criteria the result must satisfy (each non-empty after trim, no duplicates). Shown verbatim to the subagent. Fixed at creation.',
-        },
-      }, ['title', 'description', 'requirementIds'],
+      taskProperties, ['title', 'description', 'requirementIds'],
       async (a, exec, root) => {
         if (!Array.isArray(a.requirementIds) || a.requirementIds.some((x: unknown) => typeof x !== 'string')) throw new Error('Parameter "requirementIds" must be an array of strings.')
         const t = await launchTask(guardian, runner, root, {
@@ -178,6 +184,49 @@ export function registerTools(
           requirementIds: a.requirementIds, artifacts: a.artifacts, acceptance: a.acceptance,
         }, exec)
         return `Task ${t.id} started in subagent ${t.childId ?? '?'} for ${t.requirementIds.join(', ')}. You will be notified when it finishes.`
+      }),
+    tool('guardian_add_tasks', `Start several independent tasks in parallel and wait until all finish. Launches at most ${concurrency} subagents at once (limits.maxConcurrentTasks), then writes every task result. Use it when tasks touch disjoint files or areas; do not batch tasks that edit the same files, because they share one workspace. Each task has the same contract and evidence gate as guardian_add_task. Requirements are not marked done automatically.`,
+      {
+        tasks: {
+          type: 'array', minItems: 1, maxItems: batchLimit,
+          description: `Independent tasks to run in parallel (maximum ${batchLimit}).`,
+          items: {
+            type: 'object',
+            properties: taskProperties,
+            required: ['title', 'description', 'requirementIds'],
+            additionalProperties: false,
+          },
+        },
+      }, ['tasks'],
+      async (a, exec, root) => {
+        if (!Array.isArray(a.tasks) || a.tasks.length === 0) throw new GuardianError('INVALID_ARGUMENT', 'Parameter "tasks" must be a non-empty array.')
+        if (a.tasks.length > batchLimit) throw new GuardianError('INVALID_ARGUMENT', `At most ${batchLimit} tasks may be started in one batch.`)
+        const inputs = a.tasks.map((raw: unknown, index: number) => {
+          if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+            throw new GuardianError('INVALID_ARGUMENT', `Task ${index + 1}: task input must be an object.`)
+          }
+          const rawRecord = raw as Record<string, unknown>
+          for (const key of Object.keys(rawRecord)) {
+            if (!(key in taskProperties) && key !== 'attempts') {
+              throw new GuardianError('INVALID_ARGUMENT', `Task ${index + 1}: unknown task field: ${key}.`)
+            }
+          }
+          try {
+            return validateTaskFields(rawRecord)
+          } catch (e) {
+            throw new GuardianError('INVALID_ARGUMENT', `Task ${index + 1}: ${e instanceof Error ? e.message : String(e)}`)
+          }
+        })
+        const results = await launchTasks(guardian, runner, root, inputs, exec, { concurrency })
+        const lines = results.map((r) => {
+          if (r.ok && r.task) {
+            const t = r.task
+            const detail = t.error ? ` — ${shorten(redactSecrets(t.error), 600)}` : t.summary ? ` — ${shorten(redactSecrets(t.summary), 600)}` : ''
+            return `${t.id} [${t.status}] ${t.title} -> ${t.requirementIds.join(', ')}${detail}`
+          }
+          return `Task ${r.index + 1} failed to start: ${shorten(redactSecrets(r.error ?? 'unknown error'), 600)}`
+        })
+        return `Batch finished (${results.length} task(s)):\n${lines.join('\n')}`
       }),
     tool('guardian_update_requirement', 'Set a requirement status: open, in-progress, done or cancelled. Only you change statuses; finished tasks and acceptance reports never do. cancelled needs the user to confirm in a dialog.',
       { id: text('Requirement ID, e.g. R02.'), status: { type: 'string', enum: [...REQUIREMENT_STATUSES], description: 'New status.' }, note: text('Optional note.') }, ['id', 'status'],

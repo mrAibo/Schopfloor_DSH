@@ -47,3 +47,14 @@ test('README documents Requirements and Verification status before Installation'
   }
   assert.doesNotMatch(readme, /if you need the web UI there/)
 })
+
+test('README documents parallel batches and the updated sidebar', async () => {
+  const readme = (await readFile(new URL('../README.md', import.meta.url), 'utf8')).replace(/\r\n/g, '\n')
+  assert.match(readme, /guardian_add_tasks/)
+  assert.match(readme, /limits\.maxConcurrentTasks/)
+  assert.match(readme, /Batch finished \(2 task\(s\)\)/)
+  assert.match(readme, /Run independent tasks in parallel/)
+  assert.doesNotMatch(readme, /Tasks run one at a time per call/)
+  assert.match(readme, /compact and detailed views/)
+  assert.match(readme, /Add requirement\/Confirm done\/Blind buttons are not implemented/)
+})

@@ -8,8 +8,8 @@ description: Use when the user gives a list of requirements for a larger piece o
 Work through the `guardian_*` tools so no requirement is lost.
 
 1. `guardian_init` with the user's requirements verbatim. If the manifest exists, do not pass `replace` unless the user asked for a fresh start. New requirements that appear later: `guardian_add_requirement`.
-2. For every unit of work call `guardian_add_task` (title, self-contained description, the `requirementIds` it covers). The task runs in an isolated subagent that does not see this conversation, so put everything it needs into the description.
-3. When a task reports back, check the result, then set the status with `guardian_update_requirement` (`in-progress`, `done`). Only this tool changes requirement status.
+2. Split the work into units. Independent units that touch disjoint files should be started together with `guardian_add_tasks` (title, self-contained description and `requirementIds` for each; optional `artifacts`/`acceptance`); the batch runs in parallel and waits until every task has a result. Do not wait for one independent task before starting the next. Dependent or overlapping units use sequential `guardian_add_task` calls. A task runs in an isolated subagent that does not see this conversation, so put everything it needs into the description.
+3. When tasks report back, check the result, then set the status with `guardian_update_requirement` (`in-progress`, `done`). Only this tool changes requirement status.
 4. When everything is done, call `guardian_blind_accept`: an auditor in the `schopfloor-auditor` preset (only the original text and the project path, read-only tools `read`/`glob`/`grep` inside the project, no `.dsh/` or `guardian_*` tools; the guard enforces these rights) checks each requirement. Fix what it reports and repeat.
 5. At the start of a resumed session (or after a crash/restart) call `guardian_resume`; it lists interrupted tasks to start again. `guardian_status` shows the current state.
 

@@ -10,7 +10,7 @@ import type {
 import {
   SubagentLaunchError, TASK_GUARD_PLUGIN_ID, TASK_GUARD_PLUGIN_NAME, checkTaskTool, classifySubagentError,
   createActiveTaskChildren, createSpawnRunner, isRetryableSubagentError, taskGuardPresetId,
-  launchTask, runBlindAcceptance, type RunResult, type TaskRunner,
+  launchTask, launchTasks, runBlindAcceptance, type RunResult, type TaskRunner,
 } from './orchestrator.js'
 import { RequirementGuardian } from './service.js'
 import type { Task } from './types.js'
@@ -1235,4 +1235,54 @@ test('provider secrets never reach the attempt journal, task state, logs or guar
   assert.equal(failed.attempts?.[0]?.role, 'task')
   assert.equal(failed.attempts?.[0]?.fallback, false)
   assert.equal(failed.attempts?.[1]?.fallback, true)
+})
+
+test('launchTasks bounds parallel starts and waits for every task result', async () => {
+  const { guardian, root } = await makeGuardian('1. A\n2. B\n3. C\n4. D')
+  const started: string[] = []
+  const resolvers = new Map<string, (result: RunResult) => void>()
+  let active = 0
+  let maxActive = 0
+  const runner: TaskRunner = {
+    async run(t) {
+      started.push(t.title)
+      active++
+      maxActive = Math.max(maxActive, active)
+      return {
+        childId: `child-${t.title}`,
+        result: new Promise<RunResult>((resolve) => {
+          resolvers.set(t.title, (result) => {
+            active--
+            resolve(result)
+          })
+        }),
+      }
+    },
+    async audit() { throw new Error('unused') },
+  }
+  const inputs = ['one', 'two', 'three', 'four'].map((title, index) => ({
+    title, description: 'd', requirementIds: [`R0${index + 1}`],
+  }))
+  const batch = launchTasks(guardian, runner, root, inputs, exec(), { concurrency: 2 })
+  const waitFor = async (predicate: () => boolean) => {
+    for (let i = 0; i < 200; i++) {
+      if (predicate()) return
+      await new Promise((resolve) => setTimeout(resolve, 5))
+    }
+    assert.fail('timed out waiting for task launch')
+  }
+  await waitFor(() => started.length === 2)
+  assert.deepEqual(started, ['one', 'two'])
+  assert.equal(maxActive, 2)
+  resolvers.get('one')!({ ok: true, text: 'one done' })
+  await waitFor(() => started.length === 3)
+  resolvers.get('two')!({ ok: true, text: 'two done' })
+  await waitFor(() => started.length === 4)
+  resolvers.get('three')!({ ok: true, text: 'three done' })
+  resolvers.get('four')!({ ok: true, text: 'four done' })
+  const results = await batch
+  assert.deepEqual(results.map((r) => r.index), [0, 1, 2, 3])
+  assert.deepEqual(results.map((r) => r.ok), [true, true, true, true])
+  assert.deepEqual(results.map((r) => r.task?.status), ['done', 'done', 'done', 'done'])
+  assert.equal(maxActive, 2)
 })

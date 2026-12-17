@@ -55,3 +55,17 @@ test('client streams via SSE, renders the full state and uses theme tokens', asy
   assert.doesNotMatch(source, /#[0-9a-f]{3,8}\b/i)
   assert.doesNotMatch(source, /rgba?\(/)
 })
+
+test('client has compact and detailed views, expandable quotes, a task timer and two-column acceptance', async () => {
+  const source = await readFile(new URL('../client.js', import.meta.url), 'utf8')
+  assert.match(source, /useState\('compact'\)/)
+  assert.match(source, /mode === 'detailed'/)
+  assert.match(source, /expanded\[r\.id\]/)
+  assert.match(source, /blockquote/)
+  assert.match(source, /formatDuration\(now - started\)/)
+  assert.match(source, /evidence\.ok/)
+  assert.match(source, /evidence\.failures/)
+  assert.match(source, /verdictOf\(st\.acceptance\.report\)/)
+  assert.match(source, /emptySteps/)
+  assert.match(source, /setTimeout\(tick, 1000\)/)
+})

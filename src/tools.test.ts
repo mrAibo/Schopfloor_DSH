@@ -121,7 +121,7 @@ test('cancelled requirement is not changed when the manifest is replaced during 
   assert.deepEqual([s.requirements[0]?.text, s.requirements[0]?.status], ['Fresh', 'open'])
 })
 
-test('apply registers all seven tools and provides ctx.requirementGuardian', () => {
+test('apply registers all eight tools and provides ctx.requirementGuardian', () => {
   const tools: ToolDefinition[] = [], provided: Record<string, unknown> = {}, routes: string[] = []
   const ctx = {
     tools: { register: (d: ToolDefinition) => (tools.push(d), () => {}) },
@@ -131,7 +131,7 @@ test('apply registers all seven tools and provides ctx.requirementGuardian', () 
   } as unknown as PluginCtx
   apply(ctx)
   assert.deepEqual(tools.map((t) => t.name).sort(), [
-    'guardian_add_requirement', 'guardian_add_task', 'guardian_blind_accept', 'guardian_init', 'guardian_resume', 'guardian_status', 'guardian_update_requirement',
+    'guardian_add_requirement', 'guardian_add_task', 'guardian_add_tasks', 'guardian_blind_accept', 'guardian_init', 'guardian_resume', 'guardian_status', 'guardian_update_requirement',
   ])
   const params = (n: string) => tools.find((t) => t.name === n)!.parameters as { properties: Record<string, unknown>; required?: string[] }
   assert.deepEqual(Object.keys(params('guardian_add_task').properties), ['title', 'description', 'requirementIds', 'artifacts', 'acceptance'])
@@ -139,6 +139,7 @@ test('apply registers all seven tools and provides ctx.requirementGuardian', () 
   assert.equal((params('guardian_add_task') as { additionalProperties?: unknown }).additionalProperties, false)
   assert.deepEqual(params('guardian_update_requirement').required, ['id', 'status'])
   assert.deepEqual(params('guardian_init').required, ['text'])
+  assert.deepEqual(params('guardian_add_tasks').required, ['tasks'])
   assert.ok(provided.requirementGuardian instanceof RequirementGuardian)
   assert.deepEqual(routes, ['/guardian/api/state', '/guardian/api/events'])
   assert.ok(inject.includes('subagents'))
@@ -334,4 +335,51 @@ test('guardian_status and logs never contain provider secrets from a failed laun
   assert.match(status, /requests: 2 recorded attempt\(s\); advisory maxRequests=1 \(not a hard limit\)/)
   const state = JSON.parse(raw) as any
   assert.equal(state.requirements[0].status, 'open')
+})
+
+test('guardian_add_tasks validates the batch and runs independent tasks to completion', async () => {
+  const tools: ToolDefinition[] = []
+  const root = await mkdtemp(join(tmpdir(), 'guardian-batch-'))
+  const prompts: string[] = []
+  const ctx = {
+    tools: { register: (d: ToolDefinition) => (tools.push(d), () => {}) },
+    subagents: {
+      async startActivation(spec: { prompt?: { text?: string }[] }) {
+        prompts.push(spec.prompt?.[0]?.text ?? '')
+        return {
+          childId: `child-${prompts.length}`,
+          result: Promise.resolve({ output: [{ type: 'text', text: 'ok' }], stopReason: 'completed' }),
+        }
+      },
+    },
+    workingDirectory: { get: () => root }, webServer: { register: () => () => {} },
+    effect: (fn: () => unknown) => fn(), provide: () => {}, get: () => undefined,
+  } as unknown as PluginCtx
+  apply(ctx)
+  const call = (name: string, args: unknown) => tools.find((t) => t.name === name)!.execute(args as never, exec)
+  await call('guardian_init', { text: '1. A\n2. B' })
+  await assert.rejects(call('guardian_add_tasks', { tasks: [] }), /non-empty array/)
+  await assert.rejects(
+    call('guardian_add_tasks', { tasks: [{ title: 't', description: 'd', requirementIds: ['R01'], extra: true }] }),
+    /Task 1: unknown task field: extra/,
+  )
+  await assert.rejects(
+    call('guardian_add_tasks', { tasks: [{ title: 't', description: 'd', requirementIds: ['R01'], artifacts: ['../x'] }] }),
+    /Task 1:/,
+  )
+  assert.equal(prompts.length, 0)
+
+  const report = String(await call('guardian_add_tasks', {
+    tasks: [
+      { title: 'one', description: 'first', requirementIds: ['R01'] },
+      { title: 'two', description: 'second', requirementIds: ['R02'] },
+    ],
+  }))
+  assert.match(report, /Batch finished \(2 task\(s\)\):/)
+  assert.match(report, /T01 \[done\] one -> R01/)
+  assert.match(report, /T02 \[done\] two -> R02/)
+  const state = JSON.parse(await readFile(join(root, '.dsh', 'guardian-state.json'), 'utf8')) as any
+  assert.equal(state.tasks.length, 2)
+  assert.deepEqual(state.tasks.map((t: Task) => t.status), ['done', 'done'])
+  assert.deepEqual(state.requirements.map((r: { status: string }) => r.status), ['in-progress', 'in-progress'])
 })

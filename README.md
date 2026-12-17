@@ -71,6 +71,7 @@ Describe your requirements to the agent. The Skill makes it call the tools below
 | `guardian_add_requirement` | `text` | `guardian_add_requirement({ text: "Dark theme" })` appends R03. |
 | `guardian_status` | none | Shows progress, every requirement with its status and active tasks. |
 | `guardian_add_task` | `title`, `description`, `requirementIds[]`, `artifacts?`, `acceptance?` | `guardian_add_task({ title: "Login", description: "Build the login page in src/login", requirementIds: ["R01"], artifacts: ["src/login.ts"], acceptance: ["Login tests pass"] })` starts an isolated subagent. |
+| `guardian_add_tasks` | `tasks[]` (each with the `guardian_add_task` arguments) | `guardian_add_tasks({ tasks: [{ title: "Login", description: "...", requirementIds: ["R01"] }, { title: "CSV export", description: "...", requirementIds: ["R02"] }] })` starts independent tasks in parallel (bounded by `limits.maxConcurrentTasks`, up to 16 per batch) and waits until every one has a result. |
 | `guardian_update_requirement` | `id`, `status`, `note?` | `guardian_update_requirement({ id: "R01", status: "done" })`. Statuses: `open`, `in-progress`, `done`, `cancelled`. |
 | `guardian_blind_accept` | none | A fresh read-only subagent compares the project against the original text and returns a report. Changes no statuses. |
 | `guardian_resume` | none | Reloads the manifest from disk after a crash; `running` tasks whose subagents are still alive in this process stay running, other `running` tasks are marked `interrupted`. |
@@ -153,9 +154,10 @@ The optional top-level `budget` block is advisory only. `mode` may only be `advi
 
 ### Task subagent limits
 
-Optional `limits` settings restrict task subagents. They are validated strictly at activation with `CONFIG_INVALID` and the exact configuration path, and attempts to loosen a policy fail with `CONFIG_POLICY_WEAKENING`. An empty config keeps the previous parsed configuration; the only default is the task depth cap of `1` applied by the runner.
+Optional `limits` settings restrict task subagents. They are validated strictly at activation with `CONFIG_INVALID` and the exact configuration path, and attempts to loosen a policy fail with `CONFIG_POLICY_WEAKENING`. An empty config keeps the previous parsed configuration; the runner's defaults are the task depth cap of `1` and at most `4` concurrently started batch tasks.
 
 - `limits.maxTaskDepth` — integer depth cap passed as `maxDepth` when a task subagent starts on the flat DSH 0.2.3+ activation path. The root agent is depth `0` and a task child is depth `1`, so the default (and the only accepted value) `1` forbids the task subagent from spawning grandchildren. `0` is rejected as `CONFIG_INVALID`; values above `1` are rejected as `CONFIG_POLICY_WEAKENING` because they would loosen the safe default.
+- `limits.maxConcurrentTasks` — integer `1`..`4` limiting how many subagents `guardian_add_tasks` starts at once. The default is `4`; lower values reduce parallelism, while `0` or non-integers are rejected as `CONFIG_INVALID` and values above `4` as `CONFIG_POLICY_WEAKENING`. `guardian_add_task` keeps its single-task behavior.
 - `limits.taskAgentPreset` — optional non-empty preset id passed as `agentPreset` only when task subagents start. The reserved `schopfloor-auditor` preset is rejected as `CONFIG_INVALID`. Blind acceptance always keeps its own `schopfloor-auditor` preset and guard unchanged.
 - `limits.taskTools` — optional `{ allow?: string[], deny?: string[] }`. Tool names are trimmed non-empty strings of letters, digits, `.`, `_`, `:` or `-`, without duplicates; unknown fields, wrong types, empty entries and invalid names are rejected as `CONFIG_INVALID`. The policy is monotonic relative to its base: `allow` can only narrow the base allowed list and `deny` can only expand the base denied list; widening `allow` or dropping a base `deny` entry fails with `CONFIG_POLICY_WEAKENING`. With the default base `allow` is absent (all tools) and `deny` is empty.
 
@@ -231,7 +233,7 @@ dsh --profile web
 
 The plugin requires DSH >= 0.2.2-rc.1, Node ^22.19 or >=24 and a profile with the web UI (see [Requirements](#requirements)). `dsh plugin` adds the package to the chosen profile and to its `dsh.profile.bundles`. A profile created this way starts with the `@deepseek-ai/dsh-base` bundle only; add `@deepseek-ai/dsh-web-app` to `dsh.profile.bundles` in the profile's `package.json` (replace the base bundle or add it alongside) before starting it. In DSH Desktop the profile is `desktop`; restart DSH Desktop after a profile change. A throw-away profile name instead of `web` keeps your main profile untouched.
 
-After activation, the seven `guardian_*` tools are available to the agent, the bundled `schopfloor` Skill appears in the skill list, and the **Schopfloor** tab is available in the right sidebar. See [Installation](#installation) for version and package notes.
+After activation, the eight `guardian_*` tools are available to the agent, the bundled `schopfloor` Skill appears in the skill list, and the **Schopfloor** tab is available in the right sidebar. See [Installation](#installation) for version and package notes.
 
 ### 2. Turn requirements into a manifest
 
@@ -319,6 +321,29 @@ Evidence gate failed: T01 artifact "src/login.ts" [EVIDENCE_MISSING] Artifact "s
 ```
 
 A task without declared `artifacts` has no file evidence check; a task without either optional field keeps the previous result format. Task IDs are `T01`, `T02`, ...; failed tasks remain in the history and are shown in status and the sidebar tab.
+
+#### Run independent tasks in parallel
+
+When several tasks are independent and touch disjoint files, start them together with `guardian_add_tasks` instead of waiting for each one. The batch accepts up to 16 task objects with the same fields and contract as `guardian_add_task`:
+
+```js
+guardian_add_tasks({
+  tasks: [
+    { title: "Login page", description: "Implement the login page in src/login.", requirementIds: ["R01"], artifacts: ["src/login.ts"], acceptance: ["Login tests pass."] },
+    { title: "CSV export", description: "Add CSV export in src/export.", requirementIds: ["R02"], artifacts: ["src/export.ts"], acceptance: ["Export tests pass."] },
+  ],
+})
+```
+
+`limits.maxConcurrentTasks` bounds how many task subagents are started at once (default `4`, allowed `1`..`4`). The call waits until every task has finished or failed and then writes every task result to the manifest; output lines are ordered like the input and failed starts are reported individually without cancelling the other tasks:
+
+```text
+Batch finished (2 task(s)):
+T01 [done] Login page -> R01 — ...
+T02 [done] CSV export -> R02 — ...
+```
+
+Every task in a batch has the same evidence gate, fallback and attempt-journal behavior as a single task. Requirements move to `in-progress` when their task starts but are never marked `done` automatically. Do not batch tasks that may edit the same files or depend on each other: they share one workspace, so use separate sequential `guardian_add_task` calls for those. Without an explicit `limits.maxConcurrentTasks` the default batch concurrency is `4`.
 
 ### 4. Check status and update a requirement
 
@@ -427,7 +452,7 @@ The result is stored in the acceptance record's `evidence` field when any task d
 
 ### 7. Open the Schopfloor tab
 
-In the DSH Web UI or DSH Desktop, open the right sidebar and choose **Schopfloor**. The tab is read-only and shows progress, each requirement with its status and note, active tasks, failed and interrupted tasks, and the last acceptance report. It is bound to the current DSH session and resolves that session's project through DSH; after a DSH restart it finds the project without a new `guardian_*` call. If DSH cannot resolve the session, the plugin falls back to the session→project mapping learned from earlier `guardian_*` calls in that session; an explicit session never falls back to another project.
+In the DSH Web UI or DSH Desktop, open the right sidebar and choose **Schopfloor**. The tab is read-only and offers **Compact** and **Detailed** views: progress as `done/total`, each requirement with an icon and text status and an expandable verbatim quote, active tasks with requirement IDs and elapsed time, failed and interrupted tasks with their error/summary, and the last acceptance report with deterministic evidence and reviewer verdict side by side. It is bound to the current DSH session and resolves that session's project through DSH; after a DSH restart it finds the project without a new `guardian_*` call. If DSH cannot resolve the session, the plugin falls back to the session→project mapping learned from earlier `guardian_*` calls in that session; an explicit session never falls back to another project.
 
 The tab subscribes to `/guardian/api/events` (SSE) and refreshes after every state change without a browser refresh; it reconnects if the stream drops. The read-only HTTP routes require a valid `Host` and reject `Sec-Fetch-Site: cross-site` or an `Origin` that does not match `Host` (`403`). SSE is limited per session (default 8 streams; further connections get `429` JSON `too-many-connections`). See [HTTP request trust and SSE limits](#http-request-trust-and-sse-limits) for configuration.
 
@@ -539,18 +564,18 @@ All settings belong under the plugin's `config:` block in the profile's `cordis.
 
 ### MVP limitations and deferred R10
 
-The [MVP limitations](#mvp-limitations) section below is the full list. In brief: tasks run one at a time per call; there is one manifest per project root; the sidebar tab is read-only; the HTTP API has no separate authentication and relies on the local trust boundary plus the Host/Origin/Sec-Fetch-Site check; legacy DSH 0.2.2 does not enforce `limits.maxTaskDepth` and cannot enforce `limits.taskTools`.
+The [MVP limitations](#mvp-limitations) section below is the full list. In brief: independent tasks can run in parallel through `guardian_add_tasks` (bounded by `limits.maxConcurrentTasks`), but task dependencies and ordering are not implemented yet; there is one manifest per project root; the sidebar tab is read-only; the HTTP API has no separate authentication and relies on the local trust boundary plus the Host/Origin/Sec-Fetch-Site check; legacy DSH 0.2.2 does not enforce `limits.maxTaskDepth` and cannot enforce `limits.taskTools`.
 
 The bounded task-dependency DAG (task `blockedBy`/dependencies, graph validation with hard limits, iterative cycle detection, and waiting for blockers) is deferred candidate R10 and is not implemented. Tasks are independent today; no dependency fields, validator or tests exist. If dependencies are introduced later, they must be implemented independently (no AGPL-3.0-only code or tests copied) and meet the hard limits and validation rules listed under [MVP limitations](#mvp-limitations).
 
 ## MVP limitations
 
-- Tasks run one at a time per call; no parallel waves yet.
+- Independent tasks can run in parallel through `guardian_add_tasks` (up to 16 per batch; at most `limits.maxConcurrentTasks` start at once, default `4`). `guardian_add_task` remains the single-task call. Tasks with dependencies are not ordered — bounded DAG support is still deferred (next bullet).
 - Deferred candidate — bounded task dependencies (DAG): tasks are independent today and no `blockedBy`/dependency field or graph validation exists. If dependencies are ever added (following the ideas of `domain/dag.js` from `dsh-swarm-orchestrator`, implemented independently — no AGPL-3.0-only code or tests copied), the graph must be validated before any task starts with hard limits: maximum task and edge counts, id length and format, and rejection of duplicate ids and unknown references; cycles must be discovered iteratively and a cyclic graph rejected; and a task must not start until all of its blockers have completed.
 - On the legacy DSH 0.2.2-rc.1 nested activation path, `limits.maxTaskDepth` is omitted because that request has no confirmed `maxDepth` field and depth is not enforced there; `limits.taskAgentPreset` still applies, and `limits.taskTools` requires the DSH 0.2.3+ `agentPresets` service (otherwise task launch fails closed).
 - Task start gates check that a task references at least one existing requirement, without duplicate IDs and without `done`/`cancelled` requirements. Tasks that declare `artifacts` also run the deterministic evidence gate on every transition to `done` and during blind acceptance; tasks without declared artifacts get no file check (`src/gates.ts` is the seam for more).
 - One manifest per project root (the nearest ancestor with `.git`, else the working directory).
-- The tab is read-only: statuses change through the agent, not the UI.
+- The tab is read-only: it shows compact and detailed views, expandable requirement quotes, status icons with text labels, active tasks with elapsed time, and the blind-acceptance evidence and reviewer verdict side by side. Statuses change through the agent, not the UI; Add requirement/Confirm done/Blind buttons are not implemented.
 - The tab needs DSH to resolve the session's directory (or a prior `guardian_*` call in that session); otherwise it shows "No manifest yet" for that session.
 - The read-only HTTP API (`/guardian/api/state`, `/guardian/api/events`) has no separate authentication and relies on the DSH web server's local trust boundary, with the Host/Origin/Sec-Fetch-Site trust check and the per-session SSE connection limit described above; it also ignores non-`GET` requests.
 - Live-checked in a headless DSH 0.2.2-rc.1 profile (see `docs/install-check.md`): `guardian_init`, `guardian_blind_accept`, the `schopfloor-auditor` preset and its guard were exercised with a real model, and the auditor's `write`, `pwsh` and `guardian_update_requirement` calls were rejected by the guard. Task subagents were started with a separate task route and the auditor with its own route, proving distinct per-role `agentOptions`. The task run hit an external provider quota after writing its file. The sidebar tab was checked live in DSH Desktop 0.2.3-alpha.4: before the rename (as Guardian) it opened from the right sidebar, showed the empty state, and updated over SSE after `guardian_init` and `guardian_update_requirement`; after the rename, `dsh-schopfloor` 0.1.0 was installed into the desktop profile and, after a DSH Desktop restart, the **Schopfloor** tab opened from the right sidebar with the empty state. The cancel dialog, end-to-end Skill invocation, SSE updates in the renamed tab, and `dsh plugin add` of the `.tgz` remain covered by unit tests and mocks only.

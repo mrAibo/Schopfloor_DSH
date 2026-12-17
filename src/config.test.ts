@@ -893,3 +893,18 @@ test('apply passes the advisory budget to guardian_status without blocking task 
   }
   assert.match(after, /T01 \[done\] one \(1 attempt\(s\)\):/)
 })
+
+test('limits.maxConcurrentTasks is strictly validated and may only decrease the safe default', () => {
+  assert.deepEqual(parseGuardianConfig({ limits: { maxConcurrentTasks: 2 } }), {
+    limits: { maxConcurrentTasks: 2 },
+  })
+  for (const invalid of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, '2', null, true, []]) {
+    const error = configError(() => parseGuardianConfig({ limits: { maxConcurrentTasks: invalid } }))
+    assert.equal(error.code, 'CONFIG_INVALID', `maxConcurrentTasks=${String(invalid)}`)
+    assert.equal(error.path, 'limits.maxConcurrentTasks')
+  }
+  const weakened = configError(() => parseGuardianConfig({ limits: { maxConcurrentTasks: 5 } }))
+  assert.equal(weakened.code, 'CONFIG_POLICY_WEAKENING')
+  assert.equal(weakened.path, 'limits.maxConcurrentTasks')
+  assert.match(weakened.message, /may only decrease the safe default \(4\); got 5/)
+})

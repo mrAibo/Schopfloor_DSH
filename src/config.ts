@@ -32,6 +32,8 @@ export interface TaskToolPolicy {
 export interface TaskLimits {
   /** Absolute delegation-depth cap for task subagents; default 1, only 1 is accepted. */
   maxTaskDepth?: number
+  /** Maximum number of independent task subagents started in parallel by guardian_add_tasks; default 4, only 1..4 are accepted. */
+  maxConcurrentTasks?: number
   /** Agent preset for task subagents only; the auditor preset is forbidden here. */
   taskAgentPreset?: string
   /** Tool allow/deny policy enforced for active task subagent children. */
@@ -58,6 +60,9 @@ export interface GuardianConfig extends RoleModels {
 /** Default absolute depth cap for task subagents: the root is 0, a task child is 1. */
 export const DEFAULT_MAX_TASK_DEPTH = 1
 
+/** Safe default for parallel task starts in one guardian_add_tasks batch. */
+export const DEFAULT_MAX_CONCURRENT_TASKS = 4
+
 /** Stable error codes for configuration validation. */
 export type ConfigErrorCode = 'CONFIG_INVALID' | 'CONFIG_POLICY_WEAKENING'
 
@@ -82,7 +87,7 @@ const ROLES = ['task', 'auditor'] as const
 const MODEL_FIELDS = ['provider', 'model', 'reasoningEffort', 'maxTokens'] as const
 const ROLE_FIELDS = [...MODEL_FIELDS, 'fallbacks', 'effortLadder'] as const
 const HTTP_FIELDS = ['trustedHosts', 'maxConnectionsPerSession'] as const
-const LIMITS_FIELDS = ['maxTaskDepth', 'taskAgentPreset', 'taskTools'] as const
+const LIMITS_FIELDS = ['maxTaskDepth', 'maxConcurrentTasks', 'taskAgentPreset', 'taskTools'] as const
 const TASK_TOOL_FIELDS = ['allow', 'deny'] as const
 const BUDGET_FIELDS = ['mode', 'maxRequests', 'maxTokens'] as const
 const TOOL_NAME_PATTERN = /^[A-Za-z0-9._:-]+$/
@@ -542,6 +547,12 @@ function parseLimits(raw: unknown): TaskLimits | undefined {
     limits.maxTaskDepth = parseMonotonicLimit(object.maxTaskDepth, 'limits.maxTaskDepth', {
       min: DEFAULT_MAX_TASK_DEPTH,
       safeDefault: DEFAULT_MAX_TASK_DEPTH,
+    })
+  }
+  if (object.maxConcurrentTasks !== undefined) {
+    limits.maxConcurrentTasks = parseMonotonicLimit(object.maxConcurrentTasks, 'limits.maxConcurrentTasks', {
+      min: 1,
+      safeDefault: DEFAULT_MAX_CONCURRENT_TASKS,
     })
   }
   if (object.taskAgentPreset !== undefined) {
