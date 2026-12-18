@@ -1,0 +1,80 @@
+name: Release
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      publish_npm:
+        description: Publish this commit to npm
+        type: boolean
+        default: false
+      publish_catalog:
+        description: Open an awesome-dsh-plugin catalog PR
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          registry-url: https://registry.npmjs.org
+      - name: Install dependencies
+        run: npm ci
+      - name: Verify the release commit
+        run: npm run check && npm pack --dry-run
+
+      - name: Publish to npm
+        if: github.event_name == 'release' || inputs.publish_npm
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: npm publish --provenance --access public
+
+      - name: Open awesome-dsh-plugin catalog PR
+        if: github.event_name == 'release' || inputs.publish_catalog
+        env:
+          CATALOG_TOKEN: ${{ secrets.CATALOG_TOKEN }}
+          CATALOG_REPO: ${{ vars.CATALOG_REPO || 'awesome-dsh-plugin/awesome-dsh-plugin' }}
+          CATALOG_FORK: ${{ vars.CATALOG_FORK || 'mrAibo/awesome-dsh-plugin' }}
+          CATALOG_BASE: ${{ vars.CATALOG_BASE || 'main' }}
+          GH_TOKEN: ${{ secrets.CATALOG_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${CATALOG_TOKEN:-}" ]; then
+            echo "::error::CATALOG_TOKEN secret is not configured; cannot open the catalog PR."
+            exit 1
+          fi
+          branch="schopfloor-entry-${GITHUB_RUN_ID}"
+          git clone --depth 1 "https://x-access-token:${CATALOG_TOKEN}@github.com/${CATALOG_FORK}.git" catalog
+          cd catalog
+          git remote add upstream "https://github.com/${CATALOG_REPO}.git" 2>/dev/null || true
+          git fetch --depth 1 upstream "${CATALOG_BASE}"
+          git checkout -B "${branch}" FETCH_HEAD
+          mkdir -p data/plugins
+          cp "${GITHUB_WORKSPACE}/awesome-dsh-plugin-entry.yml" data/plugins/mrAibo__Schopfloor_DSH.yml
+          if git diff --quiet -- data/plugins/mrAibo__Schopfloor_DSH.yml; then
+            echo "Catalog entry is already up to date; nothing to do."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/plugins/mrAibo__Schopfloor_DSH.yml
+          git commit -m "Update mrAibo/Schopfloor_DSH catalog entry"
+          git push "https://x-access-token:${CATALOG_TOKEN}@github.com/${CATALOG_FORK}.git" "HEAD:${branch}"
+          fork_owner="${CATALOG_FORK%%/*}"
+          gh pr create --repo "${CATALOG_REPO}" --base "${CATALOG_BASE}" --head "${fork_owner}:${branch}" \
+            --title "Update mrAibo/Schopfloor_DSH" \
+            --body "Automated catalog entry update from ${GITHUB_REPOSITORY} ${GITHUB_REF_NAME}."

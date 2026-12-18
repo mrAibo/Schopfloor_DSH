@@ -1,39 +1,155 @@
-// Вкладка «Guardian» в правой панели DSH. Классический скрипт: React берётся у хоста.
+// Вкладка «Schopfloor» в правой панели DSH. Классический скрипт: React берётся у хоста.
 window.__ModuleLoader__.load({
-  id: 'dsh-requirement-guardian',
+  id: 'dsh-schopfloor',
   factory(require) {
     const React = require('react')
     const h = React.createElement
-    const TAB_ID = 'dsh-requirement-guardian:panel'
-    const POLL_MS = 2000
+    const TAB_ID = 'dsh-schopfloor:panel'
+    const STREAM_PATH = '/guardian/api/events'
+    const MONO = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
 
     const T = {
       en: {
-        title: 'Guardian', desc: 'Requirements, tasks and acceptance progress',
-        progress: (n, m) => `${n} of ${m} done`, tasks: 'Active tasks', none: 'No active tasks',
-        recent: 'Finished / failed tasks', acceptance: 'Blind acceptance',
-        empty: 'No manifest yet. Ask the model to call guardian_init.', error: 'Cannot load state, retrying…',
+        title: 'Schopfloor', desc: 'Requirements, tasks and acceptance progress',
+        progress: (n, m) => `${n}/${m}`, percent: (n) => `${n}%`,
+        compact: 'Compact', detailed: 'Detailed', view: 'View',
+        reqs: 'Requirements', tasks: 'Tasks', active: 'Active tasks', none: 'No tasks yet',
+        acceptance: 'Blind acceptance', noAcceptance: 'No acceptance report yet',
+        evidence: 'Deterministic evidence', reviewer: 'Reviewer verdict',
+        evidencePass: 'Passed', evidenceFail: 'Failed', evidenceMissing: 'No evidence checks yet',
+        verdictPass: 'No mismatches', verdictFail: 'Mismatches reported', noReview: 'No verdict',
+        attempts: (n) => `${n} attempt(s)`,
+        connecting: 'Loading…', emptyTitle: 'No manifest yet',
+        empty: 'Paste a numbered list of requirements below, or into the chat and ask the model to call guardian_init.',
+        start: 'Start Schopfloor', starting: 'Starting Schopfloor…',
+        startHint: 'Sends /schopfloor to this chat.',
+        startError: 'Could not start Schopfloor. Open a chat session and try again.',
+        pastePlaceholder: 'Paste a numbered list of requirements (1. …, 2. …)…',
+        parse: 'Parse requirements', parsing: 'Parsing…',
+        parseError: 'Could not parse the requirements.',
+        addRequirement: '+ Add requirement',
+        addPlaceholder: 'New requirement(s), e.g. 14. Export the report to Markdown.',
+        add: 'Add', adding: 'Adding…',
+        addError: 'Could not add the requirement.',
+        confirmDone: 'Confirm done',
+        confirmDoneQuestion: 'Mark this requirement as done?',
+        confirm: 'Confirm', cancel: 'Cancel',
+        doneError: 'Could not mark the requirement as done.',
+        blind: 'Blind acceptance', blinding: 'Blind acceptance…',
+        blindError: 'Could not run blind acceptance.',
+        cancelRequirement: 'Cancel', cancelQuestion: 'Cancel this requirement?',
+        confirmCancel: 'Confirm cancel', cancelError: 'Could not cancel the requirement.',
+        emptySteps: [
+          'Write requirements as a numbered list (1. …, 2. …).',
+          'The agent creates the manifest and starts independent tasks.',
+          'Track progress here; you can ask the agent for the next step.',
+        ],
+        error: 'Cannot load state, retrying…',
         open: 'open', 'in-progress': 'in progress', done: 'done', cancelled: 'cancelled',
         running: 'running', failed: 'failed', interrupted: 'interrupted',
+        showDetails: 'Details', hideDetails: 'Hide',
       },
       zh: {
-        title: 'Guardian', desc: '需求、任务与验收进度',
-        progress: (n, m) => `${m} 项中已完成 ${n} 项`, tasks: '进行中的任务', none: '没有进行中的任务',
-        recent: '已完成 / 失败任务', acceptance: '盲验收',
-        empty: '尚无需求清单。请让模型调用 guardian_init。', error: '无法加载状态，正在重试…',
+        title: 'Schopfloor', desc: '需求、任务与验收进度',
+        progress: (n, m) => `${n}/${m}`, percent: (n) => `${n}%`,
+        compact: '紧凑', detailed: '详细', view: '视图',
+        reqs: '需求', tasks: '任务', active: '进行中的任务', none: '暂无任务',
+        acceptance: '盲验收', noAcceptance: '尚未生成验收报告',
+        evidence: '确定性证据', reviewer: '审查结论',
+        evidencePass: '通过', evidenceFail: '失败', evidenceMissing: '尚未执行证据检查',
+        verdictPass: '未发现差异', verdictFail: '发现差异', noReview: '暂无结论',
+        attempts: (n) => `${n} 次尝试`,
+        connecting: '加载中…', emptyTitle: '尚无需求清单',
+        empty: '在下方或对话中粘贴编号需求列表，并让模型调用 guardian_init。',
+        start: '启动 Schopfloor', starting: '正在启动 Schopfloor…',
+        startHint: '在当前对话发送 /schopfloor。',
+        startError: '无法启动 Schopfloor，请打开对话后重试。',
+        pastePlaceholder: '粘贴编号需求列表（1. …，2. …）…',
+        parse: '解析需求', parsing: '解析中…',
+        parseError: '无法解析需求。',
+        addRequirement: '+ 添加需求',
+        addPlaceholder: '新需求，例如：14. 将报告导出为 Markdown。',
+        add: '添加', adding: '添加中…',
+        addError: '无法添加需求。',
+        confirmDone: '确认完成',
+        confirmDoneQuestion: '将此需求标记为已完成？',
+        confirm: '确认', cancel: '取消',
+        doneError: '无法将需求标记为已完成。',
+        blind: '盲验收', blinding: '盲验收中…',
+        blindError: '无法运行盲验收。',
+        cancelRequirement: '取消', cancelQuestion: '取消此需求？',
+        confirmCancel: '确认取消', cancelError: '无法取消该需求。',
+        emptySteps: [
+          '用编号列表写需求（1. …，2. …）。',
+          '代理会创建清单并启动独立任务。',
+          '在此查看进度，也可以让代理继续下一步。',
+        ],
+        error: '无法加载状态，正在重试…',
         open: '待办', 'in-progress': '进行中', done: '已完成', cancelled: '已取消',
         running: '运行中', failed: '失败', interrupted: '已中断',
+        showDetails: '详情', hideDetails: '收起',
       },
       ru: {
-        title: 'Guardian', desc: 'Требования, задачи и ход приёмки',
-        progress: (n, m) => `${n} из ${m} готово`, tasks: 'Активные задачи', none: 'Нет активных задач',
-        recent: 'Завершённые и сбойные', acceptance: 'Слепая приёмка',
-        empty: 'Манифеста пока нет. Попросите модель вызвать guardian_init.', error: 'Не удалось загрузить состояние, повтор…',
+        title: 'Schopfloor', desc: 'Требования, задачи и ход приёмки',
+        progress: (n, m) => `${n}/${m}`, percent: (n) => `${n}%`,
+        compact: 'Компактно', detailed: 'Подробно', view: 'Вид',
+        reqs: 'Требования', tasks: 'Задачи', active: 'Активные задачи', none: 'Задач пока нет',
+        acceptance: 'Слепая приёмка', noAcceptance: 'Отчёт о приёмке ещё не готов',
+        evidence: 'Детерминированная проверка', reviewer: 'Вердикт ревьюера',
+        evidencePass: 'Пройдена', evidenceFail: 'Провалена', evidenceMissing: 'Проверок ещё не было',
+        verdictPass: 'No mismatches', verdictFail: 'Есть расхождения', noReview: 'Нет вердикта',
+        attempts: (n) => `попыток: ${n}`,
+        connecting: 'Загрузка…', emptyTitle: 'Манифеста пока нет',
+        empty: 'Вставьте нумерованный список требований ниже или в чат и попросите модель вызвать guardian_init.',
+        start: 'Запустить Schopfloor', starting: 'Запуск Schopfloor…',
+        startHint: 'Отправляет /schopfloor в этот чат.',
+        startError: 'Не удалось запустить Schopfloor. Откройте чат и попробуйте снова.',
+        pastePlaceholder: 'Вставьте нумерованный список требований (1. …, 2. …)…',
+        parse: 'Разобрать требования', parsing: 'Разбор…',
+        parseError: 'Не удалось разобрать требования.',
+        addRequirement: '+ Добавить требование',
+        addPlaceholder: 'Новое требование, например: 14. Добавить экспорт отчёта в Markdown.',
+        add: 'Добавить', adding: 'Добавление…',
+        addError: 'Не удалось добавить требование.',
+        confirmDone: 'Подтвердить готово',
+        confirmDoneQuestion: 'Отметить требование как выполненное?',
+        confirm: 'Подтвердить', cancel: 'Отмена',
+        doneError: 'Не удалось отметить требование как выполненное.',
+        blind: 'Слепая приёмка', blinding: 'Слепая приёмка…',
+        blindError: 'Не удалось запустить слепую приёмку.',
+        cancelRequirement: 'Отменить', cancelQuestion: 'Отменить это требование?',
+        confirmCancel: 'Подтвердить отмену', cancelError: 'Не удалось отменить требование.',
+        emptySteps: [
+          'Напишите требования нумерованным списком (1. …, 2. …).',
+          'Агент создаст манифест и запустит независимые задачи.',
+          'Следите за прогрессом здесь; следующий шаг можно попросить у агента.',
+        ],
+        error: 'Не удалось загрузить состояние, повтор…',
         open: 'открыто', 'in-progress': 'в работе', done: 'готово', cancelled: 'отменено',
-        running: 'в работе', failed: 'ошибка', interrupted: 'прервано',
+        running: 'выполняется', failed: 'ошибка', interrupted: 'прервано',
+        showDetails: 'Подробнее', hideDetails: 'Свернуть',
       },
     }
-    const COLOR = { open: '#8a8f98', 'in-progress': '#3b82f6', done: '#22c55e', cancelled: '#ef4444', running: '#3b82f6', failed: '#ef4444', interrupted: '#f59e0b' }
+
+    const STATUS_COLOR = {
+      open: 'var(--dsw-alias-label-tertiary)',
+      'in-progress': 'var(--dsw-alias-state-business-primary)',
+      done: 'var(--dsw-alias-state-success-primary)',
+      cancelled: 'var(--dsw-alias-state-idle-primary)',
+      running: 'var(--dsw-alias-state-business-primary)',
+      failed: 'var(--dsw-alias-label-error)',
+      interrupted: 'var(--dsw-alias-state-idle-primary)',
+    }
+
+    const STATUS_ICON = {
+      open: '○',
+      'in-progress': '◐',
+      done: '✓',
+      cancelled: '–',
+      running: '◐',
+      failed: '!',
+      interrupted: '‖',
+    }
 
     /** Язык DSH (ctx.locale), иначе язык браузера; по умолчанию en. */
     function dict(locale) {
@@ -43,100 +159,562 @@ window.__ModuleLoader__.load({
       return T[id] || T.en
     }
 
+    function formatTime(value) {
+      try { return new Date(value).toLocaleString() } catch { return String(value || '') }
+    }
+
+    function formatDuration(ms) {
+      if (!Number.isFinite(ms) || ms < 0) return ''
+      const total = Math.floor(ms / 1000)
+      const minutes = Math.floor(total / 60)
+      const seconds = total % 60
+      if (minutes === 0) return `${seconds}s`
+      return `${minutes}m ${String(seconds).padStart(2, '0')}s`
+    }
+
+    function startedAt(task) {
+      const raw = task && task.attempts && task.attempts.length ? task.attempts[0].at : task && task.createdAt
+      const value = Date.parse(raw || '')
+      return Number.isFinite(value) ? value : undefined
+    }
+
+    function verdictOf(report) {
+      const text = String(report || '').trim()
+      return /^No mismatches[.!]?$/i.test(text) ? 'pass' : 'fail'
+    }
+
     function Panel(props) {
-      const { locale, sessionId } = props
-      const [snap, setSnap] = React.useState({ revision: -1, state: undefined, error: false })
+      const { locale, session, onStart, onInit, onAddRequirement, onDone, onBlind, onCancel } = props
+      const [snap, setSnap] = React.useState({ root: null, state: undefined, error: false, loaded: false })
+      const [mode, setMode] = React.useState('compact')
+      const [expanded, setExpanded] = React.useState({})
+      const [now, setNow] = React.useState(Date.now())
+      const [starting, setStarting] = React.useState(false)
+      const [startError, setStartError] = React.useState(false)
+      const [initText, setInitText] = React.useState('')
+      const [initBusy, setInitBusy] = React.useState(false)
+      const [addingOpen, setAddingOpen] = React.useState(false)
+      const [addText, setAddText] = React.useState('')
+      const [addBusy, setAddBusy] = React.useState(false)
+      const [confirming, setConfirming] = React.useState(null)
+      const [doneBusy, setDoneBusy] = React.useState(null)
+      const [blindBusy, setBlindBusy] = React.useState(false)
+      const [cancelling, setCancelling] = React.useState(null)
+      const [cancelBusy, setCancelBusy] = React.useState(null)
+      const [actionError, setActionError] = React.useState('')
       const [, bump] = React.useReducer((n) => n + 1, 0)
-      const session = sessionId
 
       React.useEffect(() => {
-        let stop = false
-        let timer
-        async function tick() {
-          try {
-            const url = '/guardian/api/state' + (session ? '?session=' + encodeURIComponent(session) : '')
-            const res = await fetch(url, { cache: 'no-store' })
-            const body = await res.json()
-            if (!body.ok) throw new Error('bad response')
-            const state = body.value.state || undefined
-            const revision = state ? state.revision : 0
-            // Перерисовка только при смене revision (или выходе из ошибки).
-            if (!stop) setSnap((p) => (p.error || p.revision !== revision ? { revision, state, error: false } : p))
-          } catch {
-            if (!stop) setSnap((p) => (p.error ? p : { ...p, error: true }))
-          }
-          if (!stop) timer = setTimeout(tick, POLL_MS)
+        let stopped = false
+        let source
+        let abort
+        let retryTimer
+        const url = STREAM_PATH + (session ? '?session=' + encodeURIComponent(session) : '')
+        const fail = () => {
+          if (!stopped) setSnap((p) => (p.error ? p : { ...p, error: true, loaded: true }))
         }
-        tick()
-        return () => { stop = true; clearTimeout(timer) }
+        const receive = (text) => {
+          if (stopped) return
+          let body
+          try { body = JSON.parse(text) } catch { fail(); return }
+          if (!body || body.ok !== true) { fail(); return }
+          const value = body.value || {}
+          setSnap({ root: value.root == null ? null : value.root, state: value.state || undefined, error: false, loaded: true })
+        }
+        const transport = typeof globalThis !== 'undefined' && globalThis.__DSH_TRANSPORT__
+          && typeof globalThis.__DSH_TRANSPORT__.fetch === 'function' ? globalThis.__DSH_TRANSPORT__.fetch.bind(globalThis.__DSH_TRANSPORT__) : undefined
+
+        if (transport) {
+          const connect = async () => {
+            while (!stopped) {
+              abort = typeof AbortController !== 'undefined' ? new AbortController() : undefined
+              try {
+                const res = await transport(url, {
+                  method: 'GET', cache: 'no-store', headers: { accept: 'text/event-stream' }, signal: abort && abort.signal,
+                })
+                if (!res || !res.ok || !res.body || !res.body.getReader) throw new Error('stream unavailable')
+                const reader = res.body.getReader()
+                const decoder = new TextDecoder()
+                let buffer = ''
+                for (;;) {
+                  const chunk = await reader.read()
+                  if (stopped) return
+                  if (chunk.done) break
+                  buffer += decoder.decode(chunk.value, { stream: true })
+                  let sep
+                  while ((sep = buffer.indexOf('\n\n')) >= 0) {
+                    const frame = buffer.slice(0, sep)
+                    buffer = buffer.slice(sep + 2)
+                    for (const line of frame.split('\n')) {
+                      if (line.startsWith('data:')) receive(line.slice(5).trim())
+                    }
+                  }
+                }
+              } catch {
+                if (stopped) return
+                fail()
+              }
+              if (stopped) return
+              await new Promise((resolve) => { retryTimer = setTimeout(resolve, 1500) })
+            }
+          }
+          void connect()
+        } else if (typeof EventSource !== 'undefined') {
+          source = new EventSource(url)
+          source.onmessage = (event) => receive(event.data)
+          source.onerror = () => fail()
+        } else {
+          fail()
+        }
+
+        return () => {
+          stopped = true
+          if (abort) abort.abort()
+          if (source) source.close()
+          if (retryTimer) clearTimeout(retryTimer)
+        }
       }, [session])
 
       React.useEffect(() => {
         try { return locale && locale.subscribe ? locale.subscribe(bump) : undefined } catch { return undefined }
       }, [locale])
 
-      const t = dict(locale)
       const st = snap.state
-      const box = { padding: 12, fontSize: 13, color: 'var(--dsw-alias-text-primary, inherit)', overflow: 'auto', height: '100%', boxSizing: 'border-box' }
-      const muted = { color: 'var(--dsw-alias-text-secondary, #8a8f98)' }
-      const err = snap.error ? h('div', { style: { ...muted, color: '#ef4444', marginBottom: 8 } }, t.error) : null
-      if (!st) return h('div', { style: box }, err, h('div', { style: muted }, t.empty))
+      const anyRunning = Boolean(st && (st.tasks || []).some((x) => x.status === 'running'))
+      React.useEffect(() => {
+        if (!anyRunning) return undefined
+        let timer
+        const tick = () => {
+          setNow(Date.now())
+          timer = setTimeout(tick, 1000)
+        }
+        timer = setTimeout(tick, 1000)
+        return () => clearTimeout(timer)
+      }, [anyRunning])
 
-      const reqs = st.requirements
+      const t = dict(locale)
+      const box = { padding: 12, fontSize: 13, color: 'var(--dsw-alias-label-primary)', overflow: 'auto', height: '100%', boxSizing: 'border-box', lineHeight: 1.4 }
+      const muted = { color: 'var(--dsw-alias-label-secondary)' }
+      const errStyle = { ...muted, color: 'var(--dsw-alias-label-error)', marginBottom: 8 }
+      const buttonStyle = {
+        font: 'inherit', fontSize: 11, padding: '2px 8px', borderRadius: 6, cursor: 'pointer',
+        border: '1px solid var(--dsw-alias-border-l2)', background: 'transparent', color: 'var(--dsw-alias-label-secondary)',
+      }
+      const activeButtonStyle = { ...buttonStyle, color: 'var(--dsw-alias-label-primary)' }
+      const primaryButtonStyle = {
+        ...buttonStyle, color: 'var(--dsw-alias-state-business-primary)',
+        borderColor: 'var(--dsw-alias-state-business-primary)', fontSize: 12, padding: '5px 10px', fontWeight: 600,
+      }
+      const sectionStyle = { marginTop: 14, marginBottom: 4, fontWeight: 600 }
+      const cardStyle = { border: '1px solid var(--dsw-alias-border-l2)', borderRadius: 8, padding: 8, marginTop: 8 }
+      const inputStyle = {
+        font: 'inherit', fontSize: 12, width: '100%', boxSizing: 'border-box', minHeight: 54, padding: '6px 8px',
+        borderRadius: 6, border: '1px solid var(--dsw-alias-border-l2)', background: 'transparent',
+        color: 'var(--dsw-alias-label-primary)', resize: 'vertical',
+      }
+      const rowStyle = { display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', marginTop: 6 }
+      const err = snap.error ? h('div', { style: errStyle }, t.error) : null
+      const messageOf = (error, fallback) => {
+        const text = error && error.message ? String(error.message) : ''
+        return text || fallback
+      }
+      const actionErrorNote = actionError
+        ? h('div', { role: 'alert', style: { ...errStyle, marginBottom: 0, fontSize: 11, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' } }, actionError)
+        : null
+
+      const parseRequirements = async () => {
+        if (!onInit || initBusy || !initText.trim()) return
+        setInitBusy(true)
+        setActionError('')
+        try {
+          await onInit(session, initText)
+          setInitText('')
+        } catch (error) {
+          setActionError(messageOf(error, t.parseError))
+        } finally {
+          setInitBusy(false)
+        }
+      }
+      const addRequirement = async () => {
+        if (!onAddRequirement || addBusy || !addText.trim()) return
+        setAddBusy(true)
+        setActionError('')
+        try {
+          await onAddRequirement(session, addText)
+          setAddText('')
+          setAddingOpen(false)
+        } catch (error) {
+          setActionError(messageOf(error, t.addError))
+        } finally {
+          setAddBusy(false)
+        }
+      }
+      const confirmDone = async (id) => {
+        if (!onDone || doneBusy) return
+        setDoneBusy(id)
+        setActionError('')
+        try {
+          await onDone(session, id)
+          setConfirming(null)
+        } catch (error) {
+          setActionError(messageOf(error, t.doneError))
+        } finally {
+          setDoneBusy(null)
+        }
+      }
+      const runBlind = async () => {
+        if (!onBlind || blindBusy) return
+        setBlindBusy(true)
+        setActionError('')
+        try {
+          await onBlind(session)
+        } catch (error) {
+          setActionError(messageOf(error, t.blindError))
+        } finally {
+          setBlindBusy(false)
+        }
+      }
+      const confirmCancel = async (id) => {
+        if (!onCancel || cancelBusy) return
+        setCancelBusy(id)
+        setActionError('')
+        try {
+          await onCancel(session, id)
+          setCancelling(null)
+        } catch (error) {
+          setActionError(messageOf(error, t.cancelError))
+        } finally {
+          setCancelBusy(null)
+        }
+      }
+
+      const startSkill = async () => {
+        if (!onStart || starting) return
+        setStarting(true)
+        setStartError(false)
+        try {
+          await onStart(session)
+        } catch {
+          setStartError(true)
+        } finally {
+          setStarting(false)
+        }
+      }
+      const startButton = onStart
+        ? h('button', {
+          type: 'button', disabled: starting, onClick: startSkill, title: t.startHint,
+          style: starting ? { ...primaryButtonStyle, opacity: 0.6, cursor: 'default' } : primaryButtonStyle,
+        }, starting ? t.starting : t.start)
+        : null
+      const startErrorNote = startError
+        ? h('div', { role: 'alert', style: { ...errStyle, marginBottom: 0, fontSize: 11 } }, t.startError)
+        : null
+      const blindButton = onBlind
+        ? h('button', {
+          type: 'button', disabled: blindBusy, title: t.blind, onClick: runBlind,
+          style: blindBusy ? { ...buttonStyle, opacity: 0.6, cursor: 'default' } : buttonStyle,
+        }, blindBusy ? t.blinding : t.blind)
+        : null
+      const initForm = onInit && snap.loaded
+        ? h('div', { style: { marginTop: 10 } },
+          h('textarea', {
+            value: initText, placeholder: t.pastePlaceholder, 'aria-label': t.parse,
+            onChange: (event) => setInitText(event.target.value), style: inputStyle,
+          }),
+          h('div', { style: rowStyle },
+            h('button', {
+              type: 'button', disabled: initBusy || !initText.trim(), onClick: parseRequirements,
+              style: initBusy || !initText.trim() ? { ...primaryButtonStyle, opacity: 0.6, cursor: 'default' } : primaryButtonStyle,
+            }, initBusy ? t.parsing : t.parse),
+            actionErrorNote))
+        : null
+
+      if (!st) {
+        return h('div', { style: box }, err,
+          h('div', { style: { fontWeight: 600, fontSize: 14, marginBottom: 6 } }, t.emptyTitle),
+          h('div', { style: muted }, snap.loaded ? t.empty : t.connecting),
+          snap.loaded && startButton
+            ? h('div', { style: { marginTop: 10 } },
+              startButton,
+              h('div', { style: { ...muted, fontSize: 11, marginTop: 4 } }, t.startHint),
+              startErrorNote ? h('div', { style: { marginTop: 4 } }, startErrorNote) : null)
+            : null,
+          initForm,
+          snap.loaded
+            ? h('ol', { style: { ...muted, marginTop: 8, paddingLeft: 18 } },
+              t.emptySteps.map((step, index) => h('li', { key: index, style: { marginBottom: 3 } }, step)))
+            : null)
+      }
+
+      const reqs = st.requirements || []
+      const tasks = st.tasks || []
       const done = reqs.filter((r) => r.status === 'done').length
-      const running = st.tasks.filter((x) => x.status === 'running')
-      const others = st.tasks.filter((x) => x.status !== 'running')
-      const recent = [...others.filter((x) => x.status !== 'done'), ...others.filter((x) => x.status === 'done').slice(-3)]
       const pct = reqs.length ? Math.round((done / reqs.length) * 100) : 0
+      const colorOf = (status) => STATUS_COLOR[status] || 'var(--dsw-alias-label-tertiary)'
+      const iconOf = (status) => STATUS_ICON[status] || '•'
+      const running = tasks.filter((x) => x.status === 'running')
+      const toggle = (id) => setExpanded((previous) => ({ ...previous, [id]: !previous[id] }))
+
+      const header = h('div', { style: { display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8, marginBottom: 10 } },
+        h('span', { style: { fontWeight: 600, fontSize: 14 } }, t.title),
+        h('div', { style: { display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4, minWidth: 0 } },
+          h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 4, alignItems: 'center', justifyContent: 'flex-end' } },
+            onAddRequirement
+              ? h('button', {
+                type: 'button', 'aria-expanded': addingOpen, title: t.addRequirement,
+                onClick: () => setAddingOpen((open) => !open),
+                style: addingOpen ? activeButtonStyle : buttonStyle,
+              }, t.addRequirement)
+              : null,
+            startButton,
+            blindButton,
+            h('div', { style: { display: 'flex', gap: 4 }, role: 'group', 'aria-label': t.view },
+              ['compact', 'detailed'].map((key) => h('button', {
+                key, type: 'button', title: t[key], 'aria-pressed': mode === key,
+                onClick: () => setMode(key), style: mode === key ? activeButtonStyle : buttonStyle,
+              }, t[key])))),
+          startErrorNote))
+      const addForm = addingOpen && onAddRequirement
+        ? h('div', { style: { ...cardStyle, marginTop: 0, marginBottom: 8 } },
+          h('textarea', {
+            value: addText, placeholder: t.addPlaceholder, 'aria-label': t.addRequirement,
+            onChange: (event) => setAddText(event.target.value), style: inputStyle,
+          }),
+          h('div', { style: rowStyle },
+            h('button', {
+              type: 'button', disabled: addBusy || !addText.trim(), onClick: addRequirement,
+              style: addBusy || !addText.trim() ? { ...primaryButtonStyle, opacity: 0.6, cursor: 'default' } : primaryButtonStyle,
+            }, addBusy ? t.adding : t.add),
+            h('button', {
+              type: 'button', onClick: () => { setAddingOpen(false); setAddText('') }, style: buttonStyle,
+            }, t.cancel)))
+        : null
+
+      const activeSection = running.length
+        ? h('div', { style: cardStyle },
+          h('div', { style: { fontSize: 11, ...muted, marginBottom: 4, textTransform: 'uppercase', letterSpacing: 0.4 } }, t.active),
+          running.map((x) => {
+            const started = startedAt(x)
+            const elapsed = started === undefined ? '' : formatDuration(now - started)
+            return h('div', { key: x.id, style: { display: 'flex', gap: 6, alignItems: 'flex-start', padding: '3px 0' } },
+              h('span', { title: t[x.status] || x.status, 'aria-hidden': 'true', style: { flex: 'none', width: 16, color: colorOf(x.status), fontWeight: 700 } }, iconOf(x.status)),
+              h('span', { style: { flex: 'none', ...muted } }, x.id),
+              h('div', { style: { minWidth: 0, flex: 1 } },
+                h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '2px 6px', alignItems: 'baseline' } },
+                  h('span', { style: { fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '100%' } }, x.title),
+                  h('span', { style: { fontSize: 11, ...muted, fontVariantNumeric: 'tabular-nums' } }, elapsed),
+                  h('span', { style: { fontSize: 11, ...muted } }, x.requirementIds.join(', ')))))
+          }))
+        : null
+
+      const requirementRows = reqs.map((r) => {
+        const open = Boolean(expanded[r.id])
+        const long = String(r.text || '').length > 90 || Boolean(r.note)
+        const editable = r.status !== 'done' && r.status !== 'cancelled'
+        const rowActions = []
+        if (editable && onDone) {
+          if (confirming === r.id) {
+            rowActions.push(
+              h('span', { key: 'done-q', style: { fontSize: 11, ...muted } }, t.confirmDoneQuestion),
+              h('button', {
+                key: 'done-confirm', type: 'button', disabled: doneBusy === r.id, onClick: () => confirmDone(r.id),
+                style: doneBusy === r.id ? { ...activeButtonStyle, opacity: 0.6, cursor: 'default' } : activeButtonStyle,
+              }, t.confirm),
+              h('button', { key: 'done-dismiss', type: 'button', onClick: () => setConfirming(null), style: buttonStyle }, t.cancel))
+          } else {
+            rowActions.push(h('button', {
+              key: 'done', type: 'button', title: t.confirmDone, onClick: () => setConfirming(r.id), style: buttonStyle,
+            }, t.confirmDone))
+          }
+        }
+        if (editable && onCancel) {
+          if (cancelling === r.id) {
+            rowActions.push(
+              h('span', { key: 'cancel-q', style: { fontSize: 11, ...muted } }, t.cancelQuestion),
+              h('button', {
+                key: 'cancel-confirm', type: 'button', disabled: cancelBusy === r.id, onClick: () => confirmCancel(r.id),
+                style: cancelBusy === r.id ? { ...activeButtonStyle, opacity: 0.6, cursor: 'default' } : activeButtonStyle,
+              }, t.confirmCancel),
+              h('button', { key: 'cancel-dismiss', type: 'button', onClick: () => setCancelling(null), style: buttonStyle }, t.cancel))
+          } else {
+            rowActions.push(h('button', {
+              key: 'cancel', type: 'button', title: t.cancelRequirement, onClick: () => setCancelling(r.id), style: buttonStyle,
+            }, t.cancelRequirement))
+          }
+        }
+        return h('div', { key: r.id, style: { display: 'flex', gap: 6, alignItems: 'flex-start', padding: '5px 0', borderTop: '1px solid var(--dsw-alias-border-l2)' } },
+          h('span', { title: t[r.status] || r.status, 'aria-hidden': 'true', style: { flex: 'none', width: 16, color: colorOf(r.status), fontWeight: 700, marginTop: 1 } }, iconOf(r.status)),
+          h('span', { style: { flex: 'none', ...muted, fontVariantNumeric: 'tabular-nums' } }, r.id),
+          h('div', { style: { minWidth: 0, flex: 1 } },
+            h('div', { style: { whiteSpace: (mode === 'detailed' || open) ? 'pre-wrap' : 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', overflowWrap: 'anywhere' } }, r.text),
+            h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '2px 8px', alignItems: 'center', marginTop: 2 } },
+              h('span', { style: { fontSize: 11, color: colorOf(r.status) } }, t[r.status] || r.status),
+              long
+                ? h('button', {
+                  type: 'button', 'aria-expanded': open, title: open ? t.hideDetails : t.showDetails,
+                  onClick: () => toggle(r.id),
+                  style: { ...buttonStyle, border: 'none', padding: '0 2px' },
+                }, (open ? '▾ ' : '▸ ') + (open ? t.hideDetails : t.showDetails))
+                : null),
+            open
+              ? h('blockquote', { style: { margin: '6px 0 0', padding: '6px 8px', borderLeft: '2px solid var(--dsw-alias-border-l2)', fontFamily: MONO, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontSize: 12 } }, r.text)
+              : null,
+            (r.note && (mode === 'detailed' || open))
+              ? h('div', { style: { ...muted, marginTop: 4, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' } }, r.note)
+              : null,
+            rowActions.length ? h('div', { style: { ...rowStyle, marginTop: 4 } }, rowActions) : null))
+      })
+
+      const taskRows = tasks.length
+        ? tasks.map((x) => {
+          const open = Boolean(expanded[x.id])
+          const started = startedAt(x)
+          const elapsed = x.status === 'running' && started !== undefined ? formatDuration(now - started) : ''
+          return h('div', { key: x.id, style: { display: 'flex', gap: 6, alignItems: 'flex-start', padding: '5px 0', borderTop: '1px solid var(--dsw-alias-border-l2)' } },
+            h('span', { title: t[x.status] || x.status, 'aria-hidden': 'true', style: { flex: 'none', width: 16, color: colorOf(x.status), fontWeight: 700, marginTop: 1 } }, iconOf(x.status)),
+            h('span', { style: { flex: 'none', ...muted, fontVariantNumeric: 'tabular-nums' } }, x.id),
+            h('div', { style: { minWidth: 0, flex: 1 } },
+              h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '2px 6px', alignItems: 'baseline' } },
+                h('span', { style: { fontWeight: 500 } }, x.title),
+                h('span', { style: { fontSize: 11, color: colorOf(x.status) } }, t[x.status] || x.status),
+                elapsed ? h('span', { style: { fontSize: 11, ...muted, fontVariantNumeric: 'tabular-nums' } }, elapsed) : null,
+                h('span', { style: { fontSize: 11, ...muted } }, x.requirementIds.join(', ')),
+                String(x.description || '').length > 80
+                  ? h('button', {
+                    type: 'button', 'aria-expanded': open, title: open ? t.hideDetails : t.showDetails,
+                    onClick: () => toggle(x.id),
+                    style: { ...buttonStyle, border: 'none', padding: '0 2px' },
+                  }, (open ? '▾ ' : '▸ ') + (open ? t.hideDetails : t.showDetails))
+                  : null),
+              (mode === 'detailed' || open)
+                ? h('div', { style: { ...muted, marginTop: 4, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' } }, x.description)
+                : null,
+              (x.attempts && x.attempts.length)
+                ? h('div', { style: { ...muted, fontSize: 11, marginTop: 2 } }, t.attempts(x.attempts.length))
+                : null,
+              x.error ? h('div', { style: { ...errStyle, marginBottom: 0, marginTop: 4, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' } }, x.error) : null,
+              (!x.error && x.summary) ? h('div', { style: { ...muted, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', marginTop: 2 } }, x.summary) : null))
+        })
+        : [h('div', { key: 'none', style: muted }, t.none)]
+
+      const acceptance = st.acceptance
+        ? h('div', { style: { ...cardStyle } },
+          h('div', { style: { ...muted, fontSize: 11, marginBottom: 6 } }, formatTime(st.acceptance.at)),
+          h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 8 } },
+            h('div', { style: { flex: '1 1 150px', minWidth: 0 } },
+              h('div', { style: { fontSize: 11, ...muted, marginBottom: 3, textTransform: 'uppercase', letterSpacing: 0.4 } }, t.evidence),
+              st.acceptance.evidence
+                ? h('div', {
+                  style: {
+                    fontSize: 12, fontWeight: 600, marginBottom: 4,
+                    color: st.acceptance.evidence.ok ? 'var(--dsw-alias-state-success-primary)' : 'var(--dsw-alias-label-error)',
+                  },
+                }, st.acceptance.evidence.ok ? t.evidencePass : t.evidenceFail)
+                : h('div', { style: { ...muted, fontSize: 12 } }, t.evidenceMissing),
+              st.acceptance.evidence && !st.acceptance.evidence.ok
+                ? (st.acceptance.evidence.failures || []).map((item, index) => h('div', {
+                  key: index, style: { ...errStyle, marginBottom: 2, fontSize: 11, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' },
+                }, `${item.taskId}${item.artifact ? ' · ' + item.artifact : ''}: ${item.code} — ${item.message}`))
+                : null),
+            h('div', { style: { flex: '1 1 150px', minWidth: 0 } },
+              h('div', { style: { fontSize: 11, ...muted, marginBottom: 3, textTransform: 'uppercase', letterSpacing: 0.4 } }, t.reviewer),
+              h('div', {
+                style: {
+                  fontSize: 12, fontWeight: 600, marginBottom: 4,
+                  color: verdictOf(st.acceptance.report) === 'pass' ? 'var(--dsw-alias-state-success-primary)' : 'var(--dsw-alias-label-error)',
+                },
+              }, verdictOf(st.acceptance.report) === 'pass' ? t.verdictPass : t.verdictFail),
+              h('div', { style: { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontFamily: MONO, fontSize: 12 } }, st.acceptance.report))))
+        : h('div', { style: muted }, t.noAcceptance)
+
       return h('div', { style: box },
         err,
-        h('div', { style: { marginBottom: 4, fontWeight: 600 } }, t.progress(done, reqs.length)),
-        h('div', { style: { height: 6, borderRadius: 3, background: 'var(--dsw-alias-border-default, rgba(128,128,128,.25))', marginBottom: 12 } },
-          h('div', { style: { width: pct + '%', height: '100%', borderRadius: 3, background: COLOR.done } })),
-        h('div', null, reqs.map((r) => h('div', { key: r.id, style: { display: 'flex', gap: 8, alignItems: 'baseline', padding: '3px 0' } },
-          h('span', { title: t[r.status] || r.status, style: { flex: 'none', width: 8, height: 8, borderRadius: 4, background: COLOR[r.status] || '#8a8f98', transform: 'translateY(-1px)' } }),
-          h('span', { style: { flex: 'none', ...muted } }, r.id),
-          h('div', { style: { minWidth: 0 } },
-            h('span', { style: r.status === 'cancelled' ? { textDecoration: 'line-through', ...muted } : undefined }, r.text),
-            h('span', { style: { ...muted, fontSize: 11, marginLeft: 6 } }, `[${t[r.status] || r.status}]`),
-            r.note ? h('div', { style: { ...muted, fontSize: 11, marginTop: 2 } }, r.note) : null)))),
-        h('div', { style: { marginTop: 14, marginBottom: 4, fontWeight: 600 } }, t.tasks),
-        running.length
-          ? running.map((x) => h('div', { key: x.id, style: { padding: '3px 0' } }, `${x.id} ${x.title} `, h('span', { style: muted }, '→ ' + x.requirementIds.join(', '))))
-          : h('div', { style: muted }, t.none),
-        recent.length
-          ? h('div', { style: { marginTop: 14 } },
-              h('div', { style: { marginBottom: 4, fontWeight: 600 } }, t.recent),
-              recent.map((x) => h('div', { key: x.id, style: { padding: '3px 0' } },
-                h('span', { style: { color: COLOR[x.status] || muted.color, marginRight: 6 } }, `[${t[x.status] || x.status}]`),
-                `${x.id} ${x.title}`,
-                x.error ? h('div', { style: { color: '#ef4444', fontSize: 11, marginTop: 1 } }, x.error) : null)))
-          : null,
-        st.acceptance
-          ? h('div', { style: { marginTop: 14 } },
-              h('div', { style: { marginBottom: 4, fontWeight: 600 } },
-                `${t.acceptance} `,
-                h('span', { style: { ...muted, fontWeight: 400, fontSize: 11 } }, String(st.acceptance.at || '').slice(0, 16).replace('T', ' '))),
-              h('div', { style: { ...muted, whiteSpace: 'pre-wrap', fontSize: 12 } }, st.acceptance.report))
-          : null)
+        header,
+        actionError ? h('div', { style: { marginBottom: 8 } }, actionErrorNote) : null,
+        addForm,
+        h('div', { style: { display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 4 } },
+          h('span', { style: { fontWeight: 600, fontSize: 18, fontVariantNumeric: 'tabular-nums' } }, t.progress(done, reqs.length)),
+          h('span', { style: { ...muted, fontSize: 11 } }, t.percent(pct))),
+        h('div', { style: { height: 6, borderRadius: 3, background: 'var(--dsw-alias-border-l2)', marginBottom: 10 } },
+          h('div', { style: { width: pct + '%', height: '100%', borderRadius: 3, background: 'var(--dsw-alias-state-success-primary)' } })),
+        activeSection,
+        h('div', { style: sectionStyle }, t.reqs),
+        requirementRows.length ? requirementRows : h('div', { style: muted }, t.none),
+        h('div', { style: sectionStyle }, t.tasks),
+        taskRows,
+        h('div', { style: sectionStyle }, t.acceptance),
+        acceptance)
     }
 
     return {
-      inject: ['slots'],
+      inject: ['slots', 'sessions'],
       apply(ctx) {
         let locale
         try { locale = ctx.locale } catch { locale = undefined }
+        const post = async (path, payload) => {
+          const transport = typeof globalThis !== 'undefined' && globalThis.__DSH_TRANSPORT__
+            && typeof globalThis.__DSH_TRANSPORT__.fetch === 'function'
+            ? globalThis.__DSH_TRANSPORT__.fetch.bind(globalThis.__DSH_TRANSPORT__)
+            : (typeof fetch === 'function' ? fetch.bind(globalThis) : undefined)
+          if (!transport) throw new Error('No transport')
+          const res = await transport(path, {
+            method: 'POST', cache: 'no-store',
+            headers: { 'content-type': 'application/json', accept: 'application/json' },
+            body: JSON.stringify(payload),
+          })
+          if (!res) throw new Error('Request failed')
+          let data
+          try { data = await res.json() } catch { data = undefined }
+          if (!res.ok || !data || data.ok !== true) {
+            const error = data && data.error
+            throw new Error(error && error.message ? String(error.message) : 'Request failed')
+          }
+          return data.value
+        }
+        const startSkill = async (sessionId) => {
+          if (!sessionId) throw new Error('No session')
+          const sessions = (() => { try { return ctx.sessions } catch { return undefined } })()
+          const binding = sessions && typeof sessions.binding === 'function' ? sessions.binding(sessionId) : undefined
+          const live = binding && binding.session
+          if (!live || typeof live.prompt !== 'function') throw new Error('Session is not ready')
+          const result = await live.prompt([{ type: 'text', text: '/schopfloor' }], 'queue')
+          if (!result || result.ok !== true) throw new Error('Prompt rejected')
+        }
+        const initManifest = async (sessionId, text) => {
+          if (!sessionId) throw new Error('No session')
+          await post('/guardian/api/init', { session: sessionId, text })
+        }
+        const addRequirement = async (sessionId, text) => {
+          if (!sessionId) throw new Error('No session')
+          await post('/guardian/api/requirement', { session: sessionId, text })
+        }
+        const confirmDone = async (sessionId, id) => {
+          if (!sessionId) throw new Error('No session')
+          await post('/guardian/api/requirement-done', { session: sessionId, id })
+        }
+        const runBlindAcceptance = async (sessionId) => {
+          if (!sessionId) throw new Error('No session')
+          await post('/guardian/api/blind-accept', { session: sessionId })
+        }
+        const cancelRequirement = async (sessionId, id) => {
+          if (!sessionId) throw new Error('No session')
+          await post('/guardian/api/requirement-cancel', { session: sessionId, id })
+        }
         ctx.inject(['sidebarRightTabs'], (inj) => {
           const tabs = inj.get ? inj.get('sidebarRightTabs') : ctx.sidebarRightTabs
           return tabs.register({
-            id: TAB_ID, kind: 'guardian', priority: 'extension',
+            id: TAB_ID, kind: 'schopfloor', priority: 'extension',
             title: () => dict(locale).title,
-            guide: [{ id: 'guardian', order: 100, title: () => dict(locale).title, description: () => dict(locale).desc }],
+            guide: [{ id: 'schopfloor', order: 100, title: () => dict(locale).title, description: () => dict(locale).desc }],
           })
         })
         ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register(
           { name: 'sidebar.right.pane.tab', key: TAB_ID },
-          (p) => h(Panel, { locale, sessionId: p && p.sessionId })))
+          (p) => h(Panel, {
+            locale, session: p && p.sessionId, onStart: startSkill,
+            onInit: initManifest, onAddRequirement: addRequirement, onDone: confirmDone,
+            onBlind: runBlindAcceptance, onCancel: cancelRequirement,
+          })))
       },
     }
   },
