@@ -25,3 +25,5 @@ __pycache__/
 graphify-out/
 lib/
 node_modules/
+.dsh/
+PROJECT_MEMORY.md

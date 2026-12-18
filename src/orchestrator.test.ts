@@ -48,6 +48,21 @@ const completed = (text: string, childId = 'child-1'): SubagentActivationLike =>
   result: Promise.resolve({ output: [{ type: 'text', text }], stopReason: 'completed' }),
 })
 const settle = () => new Promise((resolve) => setTimeout(resolve, 40))
+async function waitForTask(
+  guardian: RequirementGuardian,
+  root: string,
+  title: string,
+  predicate: (task: Task) => boolean,
+  timeoutMs = 5000,
+): Promise<Task> {
+  const started = Date.now()
+  for (;;) {
+    const found = (await guardian.status(root))?.tasks.find((item) => item.title === title)
+    if (found && predicate(found)) return found
+    if (Date.now() - started > timeoutMs) assert.fail(`timed out waiting for task "${title}"`)
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  }
+}
 
 function makePresetRegistry(options: {
   baseId?: string
@@ -915,9 +930,7 @@ test('launchTask includes actual route and fallback reason in done summary', asy
     title: 'one', description: 'd', requirementIds: ['R01'],
   }, exec())
   assert.equal(launched.childId, 'child-2')
-  await settle()
-  const stored = (await guardian.status(root))?.tasks[0]
-  assert.equal(stored?.status, 'done')
+  const stored = await waitForTask(guardian, root, 'one', (item) => item.status === 'done')
   assert.match(stored?.summary ?? '', /built it/)
   assert.match(stored?.summary ?? '', /route: provider=p model=m1 reasoningEffort=medium/)
   assert.match(stored?.summary ?? '', /fallback: after primary \(quota\)/)
@@ -937,9 +950,7 @@ test('launchTask includes actual route and fallback reason in done summary', asy
   await launchTask(guardian, primaryRunner, root, {
     title: 'two', description: 'd', requirementIds: ['R02'],
   }, exec())
-  await settle()
-  const second = (await guardian.status(root))?.tasks.find((item) => item.title === 'two')
-  assert.equal(second?.status, 'done')
+  const second = await waitForTask(guardian, root, 'two', (item) => item.status === 'done')
   assert.equal(primaryCalls, 1)
   assert.match(second?.summary ?? '', /^primary ok\n/)
   assert.match(second?.summary ?? '', /route: provider=p model=m1 reasoningEffort=high/)
@@ -971,10 +982,8 @@ test('launchTask stores runtime route, fallback reason and classification in fai
     },
   }, (message) => logs.push(message))
   await launchTask(guardian, runner, root, { title: 'one', description: 'd', requirementIds: ['R01'] }, exec())
-  await settle()
-  const stored = (await guardian.status(root))?.tasks[0]
+  const stored = await waitForTask(guardian, root, 'one', (item) => item.status === 'failed')
   assert.equal(calls, 2)
-  assert.equal(stored?.status, 'failed')
   assert.match(stored?.error ?? '', /provider overloaded/)
   assert.match(stored?.error ?? '', /route: provider=p model=m1 reasoningEffort=medium/)
   assert.match(stored?.error ?? '', /fallback: after primary \(quota\)/)
@@ -1040,13 +1049,10 @@ test('launchTask keeps summary and error unchanged when no route or fallback is 
   }
   await launchTask(guardian, runner, root, { title: 'one', description: 'd', requirementIds: ['R01'] }, exec())
   finish({ ok: true, text: 'built it' })
-  await settle()
-  assert.equal((await guardian.status(root))?.tasks[0]?.summary, 'built it')
+  assert.equal((await waitForTask(guardian, root, 'one', (item) => item.status === 'done')).summary, 'built it')
   await launchTask(guardian, runner, root, { title: 'two', description: 'd', requirementIds: ['R01'] }, exec())
   finish({ ok: false, text: '', error: 'boom' })
-  await settle()
-  const stored = (await guardian.status(root))?.tasks[1]
-  assert.equal(stored?.status, 'failed')
+  const stored = await waitForTask(guardian, root, 'two', (item) => item.status === 'failed')
   assert.equal(stored?.error, 'boom')
   assert.equal(stored?.summary, '')
 
@@ -1063,9 +1069,7 @@ test('launchTask keeps summary and error unchanged when no route or fallback is 
   await launchTask(plainGuardian.guardian, plainRunner, plainGuardian.root, {
     title: 'three', description: 'd', requirementIds: ['R01'],
   }, exec())
-  await settle()
-  const third = (await plainGuardian.guardian.status(plainGuardian.root))?.tasks[0]
-  assert.equal(third?.status, 'failed')
+  const third = await waitForTask(plainGuardian.guardian, plainGuardian.root, 'three', (item) => item.status === 'failed')
   assert.equal(third?.error, 'boom')
   assert.equal(third?.summary, '')
   assert.equal(third?.attempts?.length, 1)
@@ -1132,10 +1136,8 @@ test('attempt journal records the full fallback chain on successful task complet
     },
   }, (message) => logs.push(message))
   await launchTask(guardian, runner, root, { title: 'one', description: 'd', requirementIds: ['R01'] }, exec())
-  await settle()
-  const stored = (await guardian.status(root))?.tasks[0]
+  const stored = await waitForTask(guardian, root, 'one', (item) => item.status === 'done')
   assert.equal(calls, 3)
-  assert.equal(stored?.status, 'done')
   assert.deepEqual(stored?.attempts?.map((attempt) => [
     attempt.role, attempt.slot, attempt.provider, attempt.model, attempt.reasoningEffort,
     attempt.classification, attempt.fallback,
@@ -1214,7 +1216,7 @@ test('provider secrets never reach the attempt journal, task state, logs or guar
     task: { provider: 'p', model: 'm1', fallbacks: [{ model: 'm2' }] },
   }, (message) => logs.push(message))
   await launchTask(guardian, runtimeRunner, root, { title: 'two', description: 'd', requirementIds: ['R01'] }, exec())
-  await settle()
+  await waitForTask(guardian, root, 'two', (item) => item.status === 'failed')
   const state = (await guardian.status(root))!
   const serialized = JSON.stringify(state)
   for (const secret of ['SECRET-ACTIVATION-TOKEN', 'SUPERSECRETKEY', 'SECRET-RUNTIME-TOKEN', 'hunter2', 'sk-abcdef123456']) {
