@@ -1,5 +1,6 @@
 import { isIPv4, isIPv6 } from 'node:net'
-import type { AgentsLike, HttpHeaders, HttpReq, HttpRes, PluginCtx, WorkspaceFilesLike } from './dsh.js'
+import type { AgentLike, AgentsLike, HttpHeaders, HttpReq, HttpRes, PluginCtx, WorkspaceFilesLike } from './dsh.js'
+import { runBlindAcceptance, type TaskRunner } from './orchestrator.js'
 import type { RequirementGuardian } from './service.js'
 import { findProjectRoot } from './store.js'
 
@@ -230,6 +231,8 @@ export interface HttpRouteOptions extends RequestTrustOptions {}
 export interface RegisterHttpOptions extends HttpRouteOptions {
   /** Concurrent SSE connections allowed per session (default 8). */
   maxConnectionsPerSession?: number
+  /** Runner used by the explicit user action "Blind acceptance". */
+  runner?: TaskRunner
 }
 
 function rejectUntrusted(req: HttpReq, res: HttpRes, options: HttpRouteOptions): boolean {
@@ -415,6 +418,51 @@ export function createConfirmDoneHandler(
     }
     const requirement = await guardian.setRequirementStatus(root, id, 'done', body.note)
     return { root, requirement }
+  })
+}
+
+/** `POST /guardian/api/requirement-cancel` with `{ session, id, note? }` — explicit user action. */
+export function createCancelRequirementHandler(
+  guardian: RequirementGuardian, resolveSessionRoot?: SessionRootResolver, options: HttpRouteOptions = {},
+) {
+  return createMutationHandler(guardian, resolveSessionRoot, options, async (root, body) => {
+    rejectUnknownFields(body, ['session', 'id', 'note'])
+    const id = requireStringField(body, 'id')
+    if (body.note !== undefined && typeof body.note !== 'string') {
+      throw new HttpRequestError(400, 'invalid-request', 'Field "note" must be a string.')
+    }
+    const requirement = await guardian.setRequirementStatus(root, id, 'cancelled', body.note)
+    return { root, requirement }
+  })
+}
+
+/**
+ * `POST /guardian/api/blind-accept` with `{ session }` — explicit user action.
+ * The audit runs in the live agent session; a stored session without a live
+ * agent cannot start a subagent and is rejected with 409 instead.
+ */
+export function createBlindAcceptHandler(
+  guardian: RequirementGuardian,
+  runner: TaskRunner | undefined,
+  resolveLiveAgent: (session: string) => AgentLike | undefined,
+  resolveSessionRoot?: SessionRootResolver,
+  options: HttpRouteOptions = {},
+) {
+  return createMutationHandler(guardian, resolveSessionRoot, options, async (root, body) => {
+    rejectUnknownFields(body, ['session'])
+    if (!runner) {
+      throw new HttpRequestError(503, 'blind-accept-unavailable', 'Blind acceptance is unavailable in this host.')
+    }
+    const session = requireStringField(body, 'session')
+    const agent = resolveLiveAgent(session)
+    if (!agent) {
+      throw new HttpRequestError(409, 'agent-unavailable', 'Blind acceptance needs a live agent session.')
+    }
+    const report = await runBlindAcceptance(guardian, runner, root, { agent, signal: new AbortController().signal })
+    if (!report) {
+      throw new HttpRequestError(404, 'no-manifest', 'No manifest yet.')
+    }
+    return { root, acceptance: report }
   })
 }
 
@@ -662,6 +710,15 @@ function sessionRootResolver(ctx: PluginCtx): SessionRootResolver {
 
 export function registerHttp(ctx: PluginCtx, guardian: RequirementGuardian, options: RegisterHttpOptions = {}): void {
   const resolver = sessionRootResolver(ctx)
+  const liveAgent = (sessionId: string): AgentLike | undefined => {
+    const agents = ctx.get('agents') as Partial<AgentsLike> | undefined
+    if (!agents || typeof agents.get !== 'function') return undefined
+    try {
+      return agents.get(sessionId)
+    } catch {
+      return undefined
+    }
+  }
   ctx.effect(
     () => ctx.webServer.register({
       kind: 'exact',
@@ -701,5 +758,21 @@ export function registerHttp(ctx: PluginCtx, guardian: RequirementGuardian, opti
       handler: createConfirmDoneHandler(guardian, resolver, options),
     }),
     'dsh-schopfloor: /guardian/api/requirement-done',
+  )
+  ctx.effect(
+    () => ctx.webServer.register({
+      kind: 'exact',
+      path: '/guardian/api/requirement-cancel',
+      handler: createCancelRequirementHandler(guardian, resolver, options),
+    }),
+    'dsh-schopfloor: /guardian/api/requirement-cancel',
+  )
+  ctx.effect(
+    () => ctx.webServer.register({
+      kind: 'exact',
+      path: '/guardian/api/blind-accept',
+      handler: createBlindAcceptHandler(guardian, options.runner, liveAgent, resolver, options),
+    }),
+    'dsh-schopfloor: /guardian/api/blind-accept',
   )
 }

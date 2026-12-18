@@ -6,9 +6,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { HttpHeaders, HttpReq, HttpRes, PluginCtx } from './dsh.js'
 import {
-  checkRequestTrust, createAddRequirementHandler, createConfirmDoneHandler, createEventsHandler, createInitHandler,
-  createStateHandler, parseAuthority, registerHttp,
+  checkRequestTrust, createAddRequirementHandler, createBlindAcceptHandler, createCancelRequirementHandler,
+  createConfirmDoneHandler, createEventsHandler, createInitHandler, createStateHandler, parseAuthority, registerHttp,
 } from './http.js'
+import type { TaskRunner } from './orchestrator.js'
 import { RequirementGuardian } from './service.js'
 
 type Handler = (req: HttpReq, res: HttpRes) => void | Promise<void>
@@ -142,7 +143,8 @@ test('state endpoint prefers the live DSH working directory over a stale learned
   assert.equal(moved.body.value.root, newRoot)
   assert.equal(moved.body.value.state.requirements[0].text, 'New')
   assert.deepEqual(Object.keys(routes).sort(), [
-    '/guardian/api/events', '/guardian/api/init', '/guardian/api/requirement', '/guardian/api/requirement-done', '/guardian/api/state',
+    '/guardian/api/blind-accept', '/guardian/api/events', '/guardian/api/init', '/guardian/api/requirement',
+    '/guardian/api/requirement-cancel', '/guardian/api/requirement-done', '/guardian/api/state',
   ])
 })
 
@@ -684,6 +686,7 @@ test('sidebar mutation handlers initialize the manifest, add requirements and co
   const init = createInitHandler(guardian)
   const add = createAddRequirementHandler(guardian)
   const done = createConfirmDoneHandler(guardian)
+  const cancel = createCancelRequirementHandler(guardian)
 
   const wrongMethod = await call(init, '/guardian/api/init', 'GET')
   assert.equal(wrongMethod.status, 405)
@@ -761,4 +764,69 @@ test('sidebar mutation handlers initialize the manifest, add requirements and co
 
   const badMethod = await call(done, '/guardian/api/requirement-done', 'GET')
   assert.equal(badMethod.status, 405)
+
+  const cancelled = await call(cancel, '/guardian/api/requirement-cancel', 'POST', { host: 'localhost' }, {
+    session: 'sess-actions', id: 'R02', note: 'No longer needed',
+  })
+  assert.equal(cancelled.status, 200)
+  assert.equal(cancelled.body.value.requirement.status, 'cancelled')
+  assert.equal((await guardian.status(root))?.requirements.find((r) => r.id === 'R02')?.status, 'cancelled')
+
+  const tooLarge = await call(add, '/guardian/api/requirement', 'POST', {
+    host: 'localhost', 'content-length': String(1024 * 1024 + 1),
+  }, { session: 'sess-actions', text: '4. Fourth' })
+  assert.equal(tooLarge.status, 413)
+  assert.equal(tooLarge.body.error.code, 'payload-too-large')
+
+  const [first, second] = await Promise.all([
+    call(add, '/guardian/api/requirement', 'POST', { host: 'localhost' }, { session: 'sess-actions', text: '4. Fourth' }),
+    call(add, '/guardian/api/requirement', 'POST', { host: 'localhost' }, { session: 'sess-actions', text: '5. Fifth' }),
+  ])
+  assert.equal(first.status, 200)
+  assert.equal(second.status, 200)
+  const finalIds = (await guardian.status(root))?.requirements.map((r) => r.id)
+  assert.deepEqual(finalIds, ['R01', 'R02', 'R03', 'R04', 'R05'])
+})
+
+test('blind acceptance handler runs only for a live agent session and stores the report', async () => {
+  const guardian = new RequirementGuardian()
+  const root = await mkdtemp(join(tmpdir(), 'guardian-http-blind-'))
+  guardian.rememberSession('sess-blind', root)
+  await guardian.init(root, '1. First')
+  const live = { session: { id: 'sess-blind' }, ctx: {} }
+  let auditedAgent: unknown
+  let auditedCwd: string | undefined
+  const runner = {
+    run: async () => { throw new Error('run must not be called by blind acceptance') },
+    audit: async (_prompt: string, exec: { agent?: unknown }, cwd?: string) => {
+      auditedAgent = exec.agent
+      auditedCwd = cwd
+      return { childId: 'auditor-1', result: Promise.resolve({ ok: true, text: 'No mismatches' }) }
+    },
+  } as unknown as TaskRunner
+  const handler = createBlindAcceptHandler(guardian, runner, (session) => session === 'sess-blind' ? live : undefined)
+
+  const response = await call(handler, '/guardian/api/blind-accept', 'POST', { host: 'localhost' }, { session: 'sess-blind' })
+  assert.equal(response.status, 200)
+  assert.equal(response.body.ok, true)
+  assert.equal(response.body.value.root, root)
+  assert.equal(response.body.value.acceptance.report, 'No mismatches')
+  assert.equal(auditedAgent, live)
+  assert.equal(auditedCwd, root)
+  assert.equal((await guardian.status(root))?.acceptance?.report, 'No mismatches')
+
+  const unavailable = createBlindAcceptHandler(guardian, runner, () => undefined)
+  const dead = await call(unavailable, '/guardian/api/blind-accept', 'POST', { host: 'localhost' }, { session: 'sess-blind' })
+  assert.equal(dead.status, 409)
+  assert.equal(dead.body.error.code, 'agent-unavailable')
+  const noRunner = await call(
+    createBlindAcceptHandler(guardian, undefined, () => live),
+    '/guardian/api/blind-accept', 'POST', { host: 'localhost' }, { session: 'sess-blind' },
+  )
+  assert.equal(noRunner.status, 503)
+  assert.equal(noRunner.body.error.code, 'blind-accept-unavailable')
+  const extraField = await call(handler, '/guardian/api/blind-accept', 'POST', { host: 'localhost' }, {
+    session: 'sess-blind', force: true,
+  })
+  assert.equal(extraField.status, 400)
 })

@@ -1,4 +1,4 @@
-# Install check — 2026-12-16/17
+# Install check — 2026-12-16/18
 
 DSH 0.2.2-rc.1, Node on Windows 11. Nothing here was invented; unverified items are listed at the end.
 
@@ -26,14 +26,19 @@ Naming note (2026-12-17): the plugin was first checked as `dsh-requirement-guard
 - A later live run used different routes per role: `models.task` = `modlens-our-free-model / z-ai/glm-5.3:free` and `models.auditor` = `deepseek-official / deepseek-flash`. The task subagent session header/descriptor recorded the task provider and model; it wrote `task-proof.txt` with `TASK_OK` and then received an external provider `429 RATE_LIMIT`, after which the task was marked `failed`. The auditor child recorded `deepseek-official/deepseek-flash` and the `schopfloor-auditor` preset; its `read`/`glob` calls worked. Thus distinct per-role routing and the guard's restriction to the auditor were exercised live, although the task did not finish because of the external quota.
 - In DSH Desktop 0.2.3-alpha.4 on 2026-12-17, before the rename, the plugin was installed into the desktop profile through Plugin Manager (`application=applied`) as `dsh-requirement-guardian`. The Guardian tab opened from the right sidebar with "No manifest yet. Ask the model to call guardian_init.", updated over SSE to "0 of 1 done" after `guardian_init`, and to "1 of 1 done" with the note after `guardian_update_requirement`. The demo state was removed afterwards. After the rename, `dsh-schopfloor` 0.1.0 was installed into the desktop profile through Plugin Manager after disabling the incompatible `dsh-mobile-plugin` and removing the old `dsh-requirement-guardian`; Plugin Manager returned `restart-required`. After the DSH Desktop restart, the **Schopfloor** tab opened from the right sidebar and showed "No manifest yet. Ask the model to call guardian_init.".
 
+## 3a. Live headless check — 2026-12-18 (current tree)
+
+- Environment: DSH 0.2.2-rc.1 on Windows 11, a fresh profile `schopfloor-live` created with `dsh plugin --profile schopfloor-live add <dsh-schopfloor-0.1.0.tgz>` (`file:` dependency; bundles `@deepseek-ai/dsh-base` + `dsh-schopfloor`), a stub `webServer` service and stored DeepSeek credentials enabled in the profile patch. No web UI was started.
+- `dsh plugin add` of the packed `.tgz` succeeded and the plugin activated in that profile.
+- A headless one-shot run on a disposable git project executed the full current flow: `guardian_init` created R01/R02; one `guardian_add_tasks` call started two independent tasks in parallel; both task subagents completed successfully and wrote their declared artifacts (`a.txt`, `b.txt`), passing the deterministic evidence gate; one batch `guardian_update_requirement` call marked both requirements done. `guardian_status` showed 2/2 requirements done, T01/T02 done, no active tasks, and attempt-journal entries with `classification: "ok"`, `fallback: false` and `slot: "primary"`.
+- The installed DSH Desktop package was synchronized from the working tree, but the running DSH Desktop process was not restarted, so the new server routes and sidebar actions in §4 have not been exercised in the running Desktop app.
+
 ## 4. Not verified
 
 - The cancellation dialog (its tool flow is covered by unit tests).
-- A task subagent run that completes successfully end-to-end (the live run reached a provider 429 after writing the task file).
-- `dsh plugin add` of the `.tgz` itself (only the link install was run; Plugin Manager installation in DSH Desktop and `npm install` in an empty project were run separately).
-- End-to-end invocation of the Skill from the agent's list (it was listed after install, not invoked); SSE updates in the renamed tab after the DSH Desktop restart (the empty tab opening was checked). Covered by unit tests and mocks otherwise.
-- The catalog entry's field names against the real `awesome-dsh-plugin` schema (not read; no network step was made).
-- The CI workflow for the current working tree (PR head `9d23fda` passed all four matrix checks; documentation-only changes on top do not affect code).
+- End-to-end invocation of the Skill from the agent's list (it was listed after install, not invoked); SSE updates in the renamed tab after the DSH Desktop restart (the tab opening and state load were checked). Covered by unit tests and mocks otherwise.
+- The sidebar **Parse requirements**, **+ Add requirement**, **Confirm done**, **Cancel** and **Blind acceptance** actions, and the **Start Schopfloor** button (HTTP handler tests and client tests only in the Desktop app).
+- The catalog entry against the upstream submission process was checked against its `contributing.md`, but the entry was not submitted.
 
 ## 5. No-git project root check — 2026-12-17
 

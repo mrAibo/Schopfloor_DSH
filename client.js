@@ -35,6 +35,10 @@ window.__ModuleLoader__.load({
         confirmDoneQuestion: 'Mark this requirement as done?',
         confirm: 'Confirm', cancel: 'Cancel',
         doneError: 'Could not mark the requirement as done.',
+        blind: 'Blind acceptance', blinding: 'Blind acceptance…',
+        blindError: 'Could not run blind acceptance.',
+        cancelRequirement: 'Cancel', cancelQuestion: 'Cancel this requirement?',
+        confirmCancel: 'Confirm cancel', cancelError: 'Could not cancel the requirement.',
         emptySteps: [
           'Write requirements as a numbered list (1. …, 2. …).',
           'The agent creates the manifest and starts independent tasks.',
@@ -71,6 +75,10 @@ window.__ModuleLoader__.load({
         confirmDoneQuestion: '将此需求标记为已完成？',
         confirm: '确认', cancel: '取消',
         doneError: '无法将需求标记为已完成。',
+        blind: '盲验收', blinding: '盲验收中…',
+        blindError: '无法运行盲验收。',
+        cancelRequirement: '取消', cancelQuestion: '取消此需求？',
+        confirmCancel: '确认取消', cancelError: '无法取消该需求。',
         emptySteps: [
           '用编号列表写需求（1. …，2. …）。',
           '代理会创建清单并启动独立任务。',
@@ -107,6 +115,10 @@ window.__ModuleLoader__.load({
         confirmDoneQuestion: 'Отметить требование как выполненное?',
         confirm: 'Подтвердить', cancel: 'Отмена',
         doneError: 'Не удалось отметить требование как выполненное.',
+        blind: 'Слепая приёмка', blinding: 'Слепая приёмка…',
+        blindError: 'Не удалось запустить слепую приёмку.',
+        cancelRequirement: 'Отменить', cancelQuestion: 'Отменить это требование?',
+        confirmCancel: 'Подтвердить отмену', cancelError: 'Не удалось отменить требование.',
         emptySteps: [
           'Напишите требования нумерованным списком (1. …, 2. …).',
           'Агент создаст манифест и запустит независимые задачи.',
@@ -172,7 +184,7 @@ window.__ModuleLoader__.load({
     }
 
     function Panel(props) {
-      const { locale, session, onStart, onInit, onAddRequirement, onDone } = props
+      const { locale, session, onStart, onInit, onAddRequirement, onDone, onBlind, onCancel } = props
       const [snap, setSnap] = React.useState({ root: null, state: undefined, error: false, loaded: false })
       const [mode, setMode] = React.useState('compact')
       const [expanded, setExpanded] = React.useState({})
@@ -186,6 +198,9 @@ window.__ModuleLoader__.load({
       const [addBusy, setAddBusy] = React.useState(false)
       const [confirming, setConfirming] = React.useState(null)
       const [doneBusy, setDoneBusy] = React.useState(null)
+      const [blindBusy, setBlindBusy] = React.useState(false)
+      const [cancelling, setCancelling] = React.useState(null)
+      const [cancelBusy, setCancelBusy] = React.useState(null)
       const [actionError, setActionError] = React.useState('')
       const [, bump] = React.useReducer((n) => n + 1, 0)
 
@@ -347,6 +362,31 @@ window.__ModuleLoader__.load({
           setDoneBusy(null)
         }
       }
+      const runBlind = async () => {
+        if (!onBlind || blindBusy) return
+        setBlindBusy(true)
+        setActionError('')
+        try {
+          await onBlind(session)
+        } catch (error) {
+          setActionError(messageOf(error, t.blindError))
+        } finally {
+          setBlindBusy(false)
+        }
+      }
+      const confirmCancel = async (id) => {
+        if (!onCancel || cancelBusy) return
+        setCancelBusy(id)
+        setActionError('')
+        try {
+          await onCancel(session, id)
+          setCancelling(null)
+        } catch (error) {
+          setActionError(messageOf(error, t.cancelError))
+        } finally {
+          setCancelBusy(null)
+        }
+      }
 
       const startSkill = async () => {
         if (!onStart || starting) return
@@ -368,6 +408,12 @@ window.__ModuleLoader__.load({
         : null
       const startErrorNote = startError
         ? h('div', { role: 'alert', style: { ...errStyle, marginBottom: 0, fontSize: 11 } }, t.startError)
+        : null
+      const blindButton = onBlind
+        ? h('button', {
+          type: 'button', disabled: blindBusy, title: t.blind, onClick: runBlind,
+          style: blindBusy ? { ...buttonStyle, opacity: 0.6, cursor: 'default' } : buttonStyle,
+        }, blindBusy ? t.blinding : t.blind)
         : null
       const initForm = onInit && snap.loaded
         ? h('div', { style: { marginTop: 10 } },
@@ -421,6 +467,7 @@ window.__ModuleLoader__.load({
               }, t.addRequirement)
               : null,
             startButton,
+            blindButton,
             h('div', { style: { display: 'flex', gap: 4 }, role: 'group', 'aria-label': t.view },
               ['compact', 'detailed'].map((key) => h('button', {
                 key, type: 'button', title: t[key], 'aria-pressed': mode === key,
@@ -463,6 +510,38 @@ window.__ModuleLoader__.load({
       const requirementRows = reqs.map((r) => {
         const open = Boolean(expanded[r.id])
         const long = String(r.text || '').length > 90 || Boolean(r.note)
+        const editable = r.status !== 'done' && r.status !== 'cancelled'
+        const rowActions = []
+        if (editable && onDone) {
+          if (confirming === r.id) {
+            rowActions.push(
+              h('span', { key: 'done-q', style: { fontSize: 11, ...muted } }, t.confirmDoneQuestion),
+              h('button', {
+                key: 'done-confirm', type: 'button', disabled: doneBusy === r.id, onClick: () => confirmDone(r.id),
+                style: doneBusy === r.id ? { ...activeButtonStyle, opacity: 0.6, cursor: 'default' } : activeButtonStyle,
+              }, t.confirm),
+              h('button', { key: 'done-dismiss', type: 'button', onClick: () => setConfirming(null), style: buttonStyle }, t.cancel))
+          } else {
+            rowActions.push(h('button', {
+              key: 'done', type: 'button', title: t.confirmDone, onClick: () => setConfirming(r.id), style: buttonStyle,
+            }, t.confirmDone))
+          }
+        }
+        if (editable && onCancel) {
+          if (cancelling === r.id) {
+            rowActions.push(
+              h('span', { key: 'cancel-q', style: { fontSize: 11, ...muted } }, t.cancelQuestion),
+              h('button', {
+                key: 'cancel-confirm', type: 'button', disabled: cancelBusy === r.id, onClick: () => confirmCancel(r.id),
+                style: cancelBusy === r.id ? { ...activeButtonStyle, opacity: 0.6, cursor: 'default' } : activeButtonStyle,
+              }, t.confirmCancel),
+              h('button', { key: 'cancel-dismiss', type: 'button', onClick: () => setCancelling(null), style: buttonStyle }, t.cancel))
+          } else {
+            rowActions.push(h('button', {
+              key: 'cancel', type: 'button', title: t.cancelRequirement, onClick: () => setCancelling(r.id), style: buttonStyle,
+            }, t.cancelRequirement))
+          }
+        }
         return h('div', { key: r.id, style: { display: 'flex', gap: 6, alignItems: 'flex-start', padding: '5px 0', borderTop: '1px solid var(--dsw-alias-border-l2)' } },
           h('span', { title: t[r.status] || r.status, 'aria-hidden': 'true', style: { flex: 'none', width: 16, color: colorOf(r.status), fontWeight: 700, marginTop: 1 } }, iconOf(r.status)),
           h('span', { style: { flex: 'none', ...muted, fontVariantNumeric: 'tabular-nums' } }, r.id),
@@ -483,20 +562,7 @@ window.__ModuleLoader__.load({
             (r.note && (mode === 'detailed' || open))
               ? h('div', { style: { ...muted, marginTop: 4, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' } }, r.note)
               : null,
-            onDone && r.status !== 'done' && r.status !== 'cancelled'
-              ? (confirming === r.id
-                ? h('div', { style: { ...rowStyle, marginTop: 4 } },
-                  h('span', { style: { fontSize: 11, ...muted } }, t.confirmDoneQuestion),
-                  h('button', {
-                    type: 'button', disabled: doneBusy === r.id, onClick: () => confirmDone(r.id),
-                    style: doneBusy === r.id ? { ...activeButtonStyle, opacity: 0.6, cursor: 'default' } : activeButtonStyle,
-                  }, t.confirm),
-                  h('button', { type: 'button', onClick: () => setConfirming(null), style: buttonStyle }, t.cancel))
-                : h('button', {
-                  type: 'button', title: t.confirmDone, onClick: () => setConfirming(r.id),
-                  style: { ...buttonStyle, marginTop: 4 },
-                }, t.confirmDone))
-              : null))
+            rowActions.length ? h('div', { style: { ...rowStyle, marginTop: 4 } }, rowActions) : null))
       })
 
       const taskRows = tasks.length
@@ -626,6 +692,14 @@ window.__ModuleLoader__.load({
           if (!sessionId) throw new Error('No session')
           await post('/guardian/api/requirement-done', { session: sessionId, id })
         }
+        const runBlindAcceptance = async (sessionId) => {
+          if (!sessionId) throw new Error('No session')
+          await post('/guardian/api/blind-accept', { session: sessionId })
+        }
+        const cancelRequirement = async (sessionId, id) => {
+          if (!sessionId) throw new Error('No session')
+          await post('/guardian/api/requirement-cancel', { session: sessionId, id })
+        }
         ctx.inject(['sidebarRightTabs'], (inj) => {
           const tabs = inj.get ? inj.get('sidebarRightTabs') : ctx.sidebarRightTabs
           return tabs.register({
@@ -639,6 +713,7 @@ window.__ModuleLoader__.load({
           (p) => h(Panel, {
             locale, session: p && p.sessionId, onStart: startSkill,
             onInit: initManifest, onAddRequirement: addRequirement, onDone: confirmDone,
+            onBlind: runBlindAcceptance, onCancel: cancelRequirement,
           })))
       },
     }

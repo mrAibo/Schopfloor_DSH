@@ -521,6 +521,23 @@ test('auditor keeps schopfloor-auditor with taskTools while task launches fail c
   assert.equal(specs.length, 1)
 })
 
+test('legacy DSH 0.2.2 task launches fail closed when limits.taskTools is configured', async () => {
+  let calls = 0
+  const legacy: SubagentsLike = {
+    waitForChildren: async () => false,
+    async startActivation() {
+      calls++
+      return completed('should not start')
+    },
+  }
+  const runner = createSpawnRunner(legacy, {}, undefined, { taskTools: { allow: ['read'] } })
+  await assert.rejects(
+    runner.run(task, 'prompt', execWithPreset('standard')),
+    /requires the DSH agentPresets service/,
+  )
+  assert.equal(calls, 0)
+})
+
 test('without taskTools the runner preserves previous preset behavior even with agentPresets available', async () => {
   const specs: ActivationSpec[] = []
   const subagents: SubagentsLike = {

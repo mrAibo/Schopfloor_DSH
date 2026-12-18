@@ -33,11 +33,13 @@ export function apply(ctx: PluginCtx, config?: unknown): void {
   const agentPresets = typeof rawAgentPresets === 'object' && rawAgentPresets !== null
     ? rawAgentPresets as AgentPresetsRegistryLike
     : undefined
-  registerTools(ctx, guardian, createSpawnRunner(
+  const runner = createSpawnRunner(
     ctx.subagents, guardianConfig, log, guardianConfig.limits, activeTaskChildren, agentPresets,
-  ), guardianConfig.budget, guardianConfig.limits?.maxConcurrentTasks)
+  )
+  registerTools(ctx, guardian, runner, guardianConfig.budget, guardianConfig.limits?.maxConcurrentTasks)
   registerHttp(ctx, guardian, {
     trustedHosts: guardianConfig.http?.trustedHosts,
     maxConnectionsPerSession: guardianConfig.http?.maxConnectionsPerSession,
+    runner,
   })
 }

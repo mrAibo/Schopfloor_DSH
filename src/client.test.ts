@@ -49,12 +49,17 @@ test('client passes sessionId from the slot props into the panel', async () => {
   assert.equal(typeof element.props.onInit, 'function')
   assert.equal(typeof element.props.onAddRequirement, 'function')
   assert.equal(typeof element.props.onDone, 'function')
+  assert.equal(typeof element.props.onBlind, 'function')
+  assert.equal(typeof element.props.onCancel, 'function')
 
   await element.props.onInit('sess-42', '1. One\n2. Two')
   await element.props.onAddRequirement('sess-42', '3. Three')
   await element.props.onDone('sess-42', 'R03')
+  await element.props.onBlind('sess-42')
+  await element.props.onCancel('sess-42', 'R03')
   assert.deepEqual(calls.map((call) => call.url), [
     '/guardian/api/init', '/guardian/api/requirement', '/guardian/api/requirement-done',
+    '/guardian/api/blind-accept', '/guardian/api/requirement-cancel',
   ])
   for (const call of calls) {
     assert.equal(call.init.method, 'POST')
@@ -63,6 +68,8 @@ test('client passes sessionId from the slot props into the panel', async () => {
   assert.deepEqual(JSON.parse(calls[0]!.init.body), { session: 'sess-42', text: '1. One\n2. Two' })
   assert.deepEqual(JSON.parse(calls[1]!.init.body), { session: 'sess-42', text: '3. Three' })
   assert.deepEqual(JSON.parse(calls[2]!.init.body), { session: 'sess-42', id: 'R03' })
+  assert.deepEqual(JSON.parse(calls[3]!.init.body), { session: 'sess-42' })
+  assert.deepEqual(JSON.parse(calls[4]!.init.body), { session: 'sess-42', id: 'R03' })
 })
 
 test('client streams via SSE, renders the full state and uses theme tokens', async () => {
@@ -224,7 +231,7 @@ test('client start button works after requirements are rendered', async () => {
     data: JSON.stringify({
       ok: true,
       value: { root: 'C:/repo', state: {
-        requirements: [{ id: 'R01', text: 'One requirement', status: 'done' }],
+        requirements: [{ id: 'R01', text: 'One requirement', status: 'open' }],
         tasks: [],
         acceptance: null,
       } },
@@ -248,6 +255,9 @@ test('client start button works after requirements are rendered', async () => {
   const start = findButton(view, 'Start Schopfloor')
   assert.ok(start, 'Start Schopfloor should be present in the non-empty state')
   assert.ok(findButton(view, 'Compact'))
+  assert.ok(findButton(view, 'Blind acceptance'))
+  assert.ok(findButton(view, 'Confirm done'))
+  assert.ok(findButton(view, 'Cancel'))
   start.props.onClick()
   await new Promise((resolve) => setImmediate(resolve))
   assert.equal(prompts.length, 1)
@@ -269,4 +279,16 @@ test('client exposes explicit parse, add-requirement and confirm-done controls',
   assert.match(source, /t\.confirmDoneQuestion/)
   assert.match(source, /setConfirming\(r\.id\)/)
   assert.match(source, /t\.addRequirement/)
+})
+
+test('client exposes explicit blind-acceptance and cancel controls', async () => {
+  const source = await readFile(new URL('../client.js', import.meta.url), 'utf8')
+  assert.match(source, /onBlind: runBlindAcceptance/)
+  assert.match(source, /onCancel: cancelRequirement/)
+  assert.match(source, /\/guardian\/api\/blind-accept/)
+  assert.match(source, /\/guardian\/api\/requirement-cancel/)
+  assert.match(source, /t\.blind/)
+  assert.match(source, /t\.cancelRequirement/)
+  assert.match(source, /t\.confirmCancel/)
+  assert.match(source, /setCancelling\(r\.id\)/)
 })
