@@ -7,7 +7,7 @@ import type { PluginCtx, ToolDefinition, UserQuestionsLike } from './dsh.js'
 import { apply, inject } from './index.js'
 import { buildAuditPrompt } from './orchestrator.js'
 import { RequirementGuardian } from './service.js'
-import { decideRequirementStatus } from './tools.js'
+import { decideRequirementStatus, decideRequirementStatuses } from './tools.js'
 import type { Task } from './types.js'
 
 const exec = { agent: { session: { id: 's1' } }, signal: new AbortController().signal }
@@ -121,6 +121,75 @@ test('cancelled requirement is not changed when the manifest is replaced during 
   assert.deepEqual([s.requirements[0]?.text, s.requirements[0]?.status], ['Fresh', 'open'])
 })
 
+test('decideRequirementStatuses applies non-cancelled decisions atomically', async () => {
+  const { g, root } = await setup()
+  const r = await decideRequirementStatuses(g, root, [
+    { id: 'R01', status: 'done', note: 'ok' },
+    { id: 'R02', status: 'in-progress', note: '' },
+  ], undefined, exec)
+  assert.equal(r.changed, true)
+  assert.equal(r.message, 'Updated 2 requirements: R01 is now done; R02 is now in-progress.')
+  const s = (await g.status(root))!
+  assert.deepEqual([s.requirements[0]?.status, s.requirements[0]?.note], ['done', 'ok'])
+  assert.deepEqual([s.requirements[1]?.status, s.requirements[1]?.note], ['in-progress', undefined])
+})
+
+test('decideRequirementStatuses validates every decision before changing anything', async () => {
+  const { g, root } = await setup()
+  const path = join(root, '.dsh', 'guardian-state.json')
+  const before = await readFile(path, 'utf8')
+  await assert.rejects(decideRequirementStatuses(g, root, [
+    { id: 'R01', status: 'done' }, { id: 'R99', status: 'done' },
+  ], undefined, exec), { code: 'UNKNOWN_REQUIREMENT' })
+  await assert.rejects(decideRequirementStatuses(g, root, [
+    { id: 'R01', status: 'done' }, { id: 'R01', status: 'in-progress' },
+  ], undefined, exec), { code: 'INVALID_ARGUMENT' })
+  assert.equal(await readFile(path, 'utf8'), before)
+  assert.deepEqual((await g.status(root))!.requirements.map((r) => r.status), ['open', 'open'])
+})
+
+test('decideRequirementStatuses confirms cancellation once and is all-or-nothing', async () => {
+  const { g, root } = await setup()
+  const no = askWith(['No'])
+  const refused = await decideRequirementStatuses(g, root, [
+    { id: 'R01', status: 'done' }, { id: 'R02', status: 'cancelled' },
+  ], no.ask, exec)
+  assert.equal(refused.changed, false)
+  assert.equal(no.seen.length, 1)
+  assert.deepEqual((await g.status(root))!.requirements.map((r) => r.status), ['open', 'open'])
+  const yes = askWith(['Yes'])
+  const applied = await decideRequirementStatuses(g, root, [
+    { id: 'R01', status: 'done' }, { id: 'R02', status: 'cancelled', note: 'no longer needed' },
+  ], yes.ask, exec)
+  assert.equal(applied.changed, true)
+  assert.equal(yes.seen.length, 1)
+  assert.match(yes.seen[0].questions[0].question, /R02/)
+  assert.doesNotMatch(yes.seen[0].questions[0].question, /R01/)
+  assert.deepEqual((await g.status(root))!.requirements.map((r) => r.status), ['done', 'cancelled'])
+})
+
+test('guardian_update_requirement accepts a batch through one tool call', async () => {
+  const tools: ToolDefinition[] = []
+  const root = await mkdtemp(join(tmpdir(), 'guardian-batch-'))
+  const ctx = {
+    tools: { register: (d: ToolDefinition) => (tools.push(d), () => {}) }, subagents: {},
+    workingDirectory: { get: () => root }, webServer: { register: () => () => {} },
+    effect: (fn: () => unknown) => fn(), provide: () => {}, get: () => undefined,
+  } as unknown as PluginCtx
+  apply(ctx)
+  const call = (name: string, args: unknown) => tools.find((t) => t.name === name)!.execute(args as never, exec)
+  await call('guardian_init', { text: '1. A\n2. B' })
+  const result = await call('guardian_update_requirement', {
+    updates: [{ id: 'R01', status: 'done', note: 'checked' }, { id: 'R02', status: 'in-progress' }],
+  })
+  assert.match(String(result), /Updated 2 requirements: R01 is now done; R02 is now in-progress\./)
+  const state = JSON.parse(await readFile(join(root, '.dsh', 'guardian-state.json'), 'utf8')) as { requirements: { status: string; note?: string }[] }
+  assert.deepEqual(state.requirements.map((r) => [r.status, r.note]), [['done', 'checked'], ['in-progress', undefined]])
+  await assert.rejects(call('guardian_update_requirement', { id: 'R01', updates: [{ id: 'R01', status: 'done' }] }), { code: 'INVALID_ARGUMENT' })
+  await assert.rejects(call('guardian_update_requirement', { updates: [{ id: 'R01', status: 'done', extra: true }] }), { code: 'INVALID_ARGUMENT' })
+  await assert.rejects(call('guardian_update_requirement', { updates: [{ id: 'R01', status: 'done' }, { id: 'R01', status: 'in-progress' }] }), { code: 'INVALID_ARGUMENT' })
+})
+
 test('apply registers all eight tools and provides ctx.requirementGuardian', () => {
   const tools: ToolDefinition[] = [], provided: Record<string, unknown> = {}, routes: string[] = []
   const ctx = {
@@ -137,11 +206,15 @@ test('apply registers all eight tools and provides ctx.requirementGuardian', () 
   assert.deepEqual(Object.keys(params('guardian_add_task').properties), ['title', 'description', 'requirementIds', 'artifacts', 'acceptance'])
   assert.deepEqual(params('guardian_add_task').required, ['title', 'description', 'requirementIds'])
   assert.equal((params('guardian_add_task') as { additionalProperties?: unknown }).additionalProperties, false)
-  assert.deepEqual(params('guardian_update_requirement').required, ['id', 'status'])
+  assert.equal(params('guardian_update_requirement').required, undefined)
+  assert.deepEqual(Object.keys(params('guardian_update_requirement').properties), ['id', 'status', 'note', 'updates'])
   assert.deepEqual(params('guardian_init').required, ['text'])
   assert.deepEqual(params('guardian_add_tasks').required, ['tasks'])
   assert.ok(provided.requirementGuardian instanceof RequirementGuardian)
-  assert.deepEqual(routes, ['/guardian/api/state', '/guardian/api/events'])
+  assert.deepEqual(routes, [
+    '/guardian/api/state', '/guardian/api/events',
+    '/guardian/api/init', '/guardian/api/requirement', '/guardian/api/requirement-done',
+  ])
   assert.ok(inject.includes('subagents'))
 })
 

@@ -10,7 +10,7 @@ Schopfloor is a DeepSeek Harness (DSH) plugin that keeps every requirement from 
 - Runs each task in a fresh subagent whose prompt contains only the task description and the requirements it covers, plus optional declared artifacts and acceptance criteria.
 - Tasks can declare project-relative `artifacts` and acceptance criteria at creation. A deterministic evidence gate checks every declared artifact on each transition to `done`; blind acceptance rechecks them and records the result in the acceptance report even when the reviewer finds no mismatches.
 - Blind acceptance: a fresh subagent in the restricted `schopfloor-auditor` preset gets only the original requirements text and the project path in its prompt, and reports mismatches.
-- Only `guardian_update_requirement` changes a requirement's status. Finished tasks and acceptance reports never do. Cancelling a requirement asks the user to confirm.
+- The agent changes a requirement's status only through `guardian_update_requirement`; the user can also confirm a requirement as done explicitly in the sidebar. Finished tasks and acceptance reports never change statuses. Cancelling a requirement asks the user to confirm.
 - State writes take a per-project inter-process lock (unique owner token and monotonic fence, explicit opt-in takeover only, never auto-reclaimed by age or PID) and compare the manifest `revision` before saving; a concurrent writer gets `REVISION_CONFLICT` instead of silently overwriting newer state.
 - A "Schopfloor" tab in the right sidebar shows progress, requirements with notes, every task (including failed and interrupted) and the last acceptance report (en / zh / ru).
 - Ships the Skill `schopfloor`, which tells the agent how to use the tools.
@@ -35,6 +35,7 @@ Not verified live (covered by unit tests and mocks unless noted):
 - Installing a built `.tgz` with `dsh plugin add` (link installation, Plugin Manager installation and `npm install` in an empty project were checked separately).
 - End-to-end invocation of the bundled `schopfloor` Skill from the agent's skill list.
 - SSE updates in the renamed **Schopfloor** tab after the DSH Desktop restart (only opening the empty tab was checked).
+- The sidebar **Parse requirements**, **+ Add requirement** and **Confirm done** actions (covered by HTTP handler tests and client tests only).
 
 ## Installation
 
@@ -72,11 +73,11 @@ Describe your requirements to the agent. The Skill makes it call the tools below
 | `guardian_status` | none | Shows progress, every requirement with its status and active tasks. |
 | `guardian_add_task` | `title`, `description`, `requirementIds[]`, `artifacts?`, `acceptance?` | `guardian_add_task({ title: "Login", description: "Build the login page in src/login", requirementIds: ["R01"], artifacts: ["src/login.ts"], acceptance: ["Login tests pass"] })` starts an isolated subagent. |
 | `guardian_add_tasks` | `tasks[]` (each with the `guardian_add_task` arguments) | `guardian_add_tasks({ tasks: [{ title: "Login", description: "...", requirementIds: ["R01"] }, { title: "CSV export", description: "...", requirementIds: ["R02"] }] })` starts independent tasks in parallel (bounded by `limits.maxConcurrentTasks`, up to 16 per batch) and waits until every one has a result. |
-| `guardian_update_requirement` | `id`, `status`, `note?` | `guardian_update_requirement({ id: "R01", status: "done" })`. Statuses: `open`, `in-progress`, `done`, `cancelled`. |
+| `guardian_update_requirement` | `id`, `status`, `note?` **or** `updates: [{ id, status, note? }]` | `guardian_update_requirement({ id: "R01", status: "done" })` or one atomic batch: `guardian_update_requirement({ updates: [{ id: "R01", status: "done" }, { id: "R02", status: "done", note: "tests pass" }] })`. Statuses: `open`, `in-progress`, `done`, `cancelled`. |
 | `guardian_blind_accept` | none | A fresh read-only subagent compares the project against the original text and returns a report. Changes no statuses. |
 | `guardian_resume` | none | Reloads the manifest from disk after a crash; `running` tasks whose subagents are still alive in this process stay running, other `running` tasks are marked `interrupted`. |
 
-Tab: open the right sidebar and pick "Schopfloor". It subscribes to `/guardian/api/events` (server-sent events), receives a fresh snapshot after every state change, and automatically reconnects when the stream drops. The tab is bound to the current DSH session (`sessionId` from the slot) and asks for that session's project. The server resolves the project's working directory through DSH: `agents.get(sessionId)` + `workingDirectory.get(agent.session)` for a live agent, and `workspaceFiles.scopeOf(sessionId)` for a stored session. So after a DSH restart the tab finds the project without any `guardian_*` call. If DSH cannot resolve the session, the plugin falls back to the session→project mapping learned when a `guardian_*` tool ran in that session; an explicit session never falls back to another project's manifest.
+Tab: open the right sidebar and pick "Schopfloor". It subscribes to `/guardian/api/events` (server-sent events), receives a fresh snapshot after every state change, and automatically reconnects when the stream drops. The tab is bound to the current DSH session (`sessionId` from the slot) and asks for that session's project. The server resolves the project's working directory through DSH: `agents.get(sessionId)` + `workingDirectory.get(agent.session)` for a live agent, and `workspaceFiles.scopeOf(sessionId)` for a stored session. So after a DSH restart the tab finds the project without any `guardian_*` call. If DSH cannot resolve the session, the plugin falls back to the session→project mapping learned when a `guardian_*` tool ran in that session; an explicit session never falls back to another project's manifest. The tab also offers explicit user actions: parse pasted requirements in the empty state, add a requirement from the header, and confirm a requirement as done after an in-tab confirmation.
 
 Skill: `schopfloor` is loaded through `@deepseek-ai/dsh-skill-filesystem` (see `cordis.patch.yml`) and appears in the agent's skill list. While the stock `skill-filesystem` line is still active, DSH may log repeated warnings about shadowed Skills; they are harmless.
 
@@ -181,7 +182,7 @@ DSH 0.2.2-rc.1 uses the legacy nested activation request, which has no confirmed
 
 ### HTTP request trust and SSE limits
 
-Both read-only HTTP routes (`/guardian/api/state` and `/guardian/api/events`) check the request before resolving the session or reading the manifest. The `Host` header is required and must be a valid `host[:port]` authority whose hostname is loopback (`localhost`, `127.0.0.0/8`, `[::1]`) or is explicitly allowlisted in `http.trustedHosts`. Requests with `Sec-Fetch-Site: cross-site`, or with an `Origin` header whose host/authority (including port) does not exactly match `Host`, are rejected with `403`. The check is applied inside each route handler, so an exact route match cannot bypass it.
+Every HTTP route (the read routes `/guardian/api/state` and `/guardian/api/events`, and the POST action routes `/guardian/api/init`, `/guardian/api/requirement` and `/guardian/api/requirement-done`) checks the request before resolving the session, reading the manifest or changing state. The `Host` header is required and must be a valid `host[:port]` authority whose hostname is loopback (`localhost`, `127.0.0.0/8`, `[::1]`) or is explicitly allowlisted in `http.trustedHosts`. Requests with `Sec-Fetch-Site: cross-site`, or with an `Origin` header whose host/authority (including port) does not exactly match `Host`, are rejected with `403`. The check is applied inside each route handler, so an exact route match cannot bypass it.
 
 `http.trustedHosts` is an optional list of authorities (`host[:port]`) for reverse-proxy or LAN setups; entries must not include a scheme, path, userinfo or spaces. An entry without a port matches that host on any port, while an entry with a port matches only that port. By default only loopback hosts are accepted. Entries are validated when the plugin activates:
 
@@ -389,6 +390,22 @@ R01 is now done.
 
 The allowed statuses are `open`, `in-progress`, `done` and `cancelled`. `note` is optional; an empty string clears an existing note. Cancelling a requirement asks the user for confirmation in a DSH dialog (`Cancel requirement R01?`, options `Yes`/`No`); only a confirmed `Yes` changes it. Without the user-questions service, or when the answer is not `Yes`, the tool leaves the requirement unchanged and reports why. Unknown requirement IDs are rejected.
 
+Several decisions can be applied in one atomic call. Pass `updates` instead of `id`/`status`/`note` (never both); the array may contain 1..100 objects with only `id`, `status` and an optional `note`. Every id, status and note is validated first, duplicates and unknown ids are rejected, all updates are written under one lock/CAS revision change, and a failure or a declined cancellation leaves every requirement unchanged. If any update cancels a requirement, the user gets one confirmation dialog covering all cancellations; other updates in the same batch are applied only after `Yes`. The single-decision format and its messages are unchanged.
+
+```js
+guardian_update_requirement({
+  updates: [
+    { id: "R01", status: "done", note: "Login tests pass." },
+    { id: "R02", status: "done" },
+    { id: "R03", status: "in-progress" },
+  ],
+})
+```
+
+```text
+Updated 3 requirements: R01 is now done; R02 is now done; R03 is now in-progress.
+```
+
 `guardian_add_task` is the only other operation that moves a requirement from `open` to `in-progress`; it never marks a requirement done or cancelled. Completed tasks and blind acceptance never change requirement statuses.
 
 ### 5. Requirement and task lifecycle
@@ -452,9 +469,13 @@ The result is stored in the acceptance record's `evidence` field when any task d
 
 ### 7. Open the Schopfloor tab
 
-In the DSH Web UI or DSH Desktop, open the right sidebar and choose **Schopfloor**. The tab is read-only and offers **Compact** and **Detailed** views: progress as `done/total`, each requirement with an icon and text status and an expandable verbatim quote, active tasks with requirement IDs and elapsed time, failed and interrupted tasks with their error/summary, and the last acceptance report with deterministic evidence and reviewer verdict side by side. It is bound to the current DSH session and resolves that session's project through DSH; after a DSH restart it finds the project without a new `guardian_*` call. If DSH cannot resolve the session, the plugin falls back to the session→project mapping learned from earlier `guardian_*` calls in that session; an explicit session never falls back to another project.
+In the DSH Web UI or DSH Desktop, open the right sidebar and choose **Schopfloor**. The tab offers **Compact** and **Detailed** views: progress as `done/total`, each requirement with an icon and text status and an expandable verbatim quote, active tasks with requirement IDs and elapsed time, failed and interrupted tasks with their error/summary, and the last acceptance report with deterministic evidence and reviewer verdict side by side. It also offers explicit user actions: paste requirements and press **Parse requirements** in the empty state, **+ Add requirement** in the header, and **Confirm done** with a second in-tab confirmation on a requirement row. It is bound to the current DSH session and resolves that session's project through DSH; after a DSH restart it finds the project without a new `guardian_*` call. If DSH cannot resolve the session, the plugin falls back to the session→project mapping learned from earlier `guardian_*` calls in that session; an explicit session never falls back to another project.
 
-The tab subscribes to `/guardian/api/events` (SSE) and refreshes after every state change without a browser refresh; it reconnects if the stream drops. The read-only HTTP routes require a valid `Host` and reject `Sec-Fetch-Site: cross-site` or an `Origin` that does not match `Host` (`403`). SSE is limited per session (default 8 streams; further connections get `429` JSON `too-many-connections`). See [HTTP request trust and SSE limits](#http-request-trust-and-sse-limits) for configuration.
+The empty state offers a **Start Schopfloor** button, and the same button stays in the panel header after requirements appear. It sends `/schopfloor` into the current DSH chat through the session's `prompt` API, so the Skill starts without typing the command; if the session is not attached or the prompt is rejected, the tab shows an inline error and leaves the state unchanged. The Start button itself adds no HTTP mutation; the manifest actions below use dedicated POST routes.
+
+The tab subscribes to `/guardian/api/events` (SSE) and refreshes after every state change without a browser refresh; it reconnects if the stream drops. The HTTP routes require a valid `Host` and reject `Sec-Fetch-Site: cross-site` or an `Origin` that does not match `Host` (`403`). SSE is limited per session (default 8 streams; further connections get `429` JSON `too-many-connections`). See [HTTP request trust and SSE limits](#http-request-trust-and-sse-limits) for configuration.
+
+The explicit sidebar actions call JSON POST routes with the same trust check and session binding as the read routes, and accept bodies up to 1 MiB with unknown fields rejected: `POST /guardian/api/init` (`{ session, text }`) creates a manifest without replacing an existing one (`409` if it already exists), `POST /guardian/api/requirement` (`{ session, text }`) appends requirements, and `POST /guardian/api/requirement-done` (`{ session, id, note? }`) marks one requirement done. Confirm done is a two-step user action in the tab and goes through the same guarded state service as `guardian_update_requirement`, which remains the way the model changes statuses. Cancelling a requirement still requires the chat confirmation dialog; the tab has no cancel or blind-acceptance button (`guardian_blind_accept` stays the way to start the audit).
 
 ### 8. Recover after a crash or restart
 
@@ -544,7 +565,7 @@ All settings belong under the plugin's `config:` block in the profile's `cordis.
       maxConnectionsPerSession: 4
 ```
 
-`trustedHosts` is an optional list of `host[:port]` authorities. By default only loopback hosts (`localhost`, `127.0.0.0/8`, `[::1]`) are accepted. Entries must not contain a scheme, path, userinfo or spaces; an entry without a port matches the host on any port, and an entry with a port matches only that port. Both `/guardian/api/state` and `/guardian/api/events` require `Host`, reject `Sec-Fetch-Site: cross-site`, and reject an `Origin` whose host/authority (including port) does not exactly match `Host`; failures return `403` before reading state or opening SSE.
+`trustedHosts` is an optional list of `host[:port]` authorities. By default only loopback hosts (`localhost`, `127.0.0.0/8`, `[::1]`) are accepted. Entries must not contain a scheme, path, userinfo or spaces; an entry without a port matches the host on any port, and an entry with a port matches only that port. All HTTP routes, including the three POST action routes, require `Host`, reject `Sec-Fetch-Site: cross-site`, and reject an `Origin` whose host/authority (including port) does not exactly match `Host`; failures return `403` before reading state or opening SSE.
 
 `maxConnectionsPerSession` can only lower the SSE limit: integer `1` through `8`, default `8`. Further connections get `429` JSON `too-many-connections`; slots are released on `close`/`aborted`/`error`, and the 15-second heartbeat and backpressure handling remain. See [HTTP request trust and SSE limits](#http-request-trust-and-sse-limits).
 
@@ -564,7 +585,7 @@ All settings belong under the plugin's `config:` block in the profile's `cordis.
 
 ### MVP limitations and deferred R10
 
-The [MVP limitations](#mvp-limitations) section below is the full list. In brief: independent tasks can run in parallel through `guardian_add_tasks` (bounded by `limits.maxConcurrentTasks`), but task dependencies and ordering are not implemented yet; there is one manifest per project root; the sidebar tab is read-only; the HTTP API has no separate authentication and relies on the local trust boundary plus the Host/Origin/Sec-Fetch-Site check; legacy DSH 0.2.2 does not enforce `limits.maxTaskDepth` and cannot enforce `limits.taskTools`.
+The [MVP limitations](#mvp-limitations) section below is the full list. In brief: independent tasks can run in parallel through `guardian_add_tasks` (bounded by `limits.maxConcurrentTasks`), but task dependencies and ordering are not implemented yet; there is one manifest per project root; the sidebar tab is not read-only for explicit manifest actions (Parse, Add requirement, Confirm done), while the model still changes statuses through `guardian_update_requirement`; the HTTP API has no separate authentication and relies on the local trust boundary plus the Host/Origin/Sec-Fetch-Site check; legacy DSH 0.2.2 does not enforce `limits.maxTaskDepth` and cannot enforce `limits.taskTools`.
 
 The bounded task-dependency DAG (task `blockedBy`/dependencies, graph validation with hard limits, iterative cycle detection, and waiting for blockers) is deferred candidate R10 and is not implemented. Tasks are independent today; no dependency fields, validator or tests exist. If dependencies are introduced later, they must be implemented independently (no AGPL-3.0-only code or tests copied) and meet the hard limits and validation rules listed under [MVP limitations](#mvp-limitations).
 
@@ -575,9 +596,9 @@ The bounded task-dependency DAG (task `blockedBy`/dependencies, graph validation
 - On the legacy DSH 0.2.2-rc.1 nested activation path, `limits.maxTaskDepth` is omitted because that request has no confirmed `maxDepth` field and depth is not enforced there; `limits.taskAgentPreset` still applies, and `limits.taskTools` requires the DSH 0.2.3+ `agentPresets` service (otherwise task launch fails closed).
 - Task start gates check that a task references at least one existing requirement, without duplicate IDs and without `done`/`cancelled` requirements. Tasks that declare `artifacts` also run the deterministic evidence gate on every transition to `done` and during blind acceptance; tasks without declared artifacts get no file check (`src/gates.ts` is the seam for more).
 - One manifest per project root (the nearest ancestor with `.git`, else the working directory).
-- The tab is read-only: it shows compact and detailed views, expandable requirement quotes, status icons with text labels, active tasks with elapsed time, and the blind-acceptance evidence and reviewer verdict side by side. Statuses change through the agent, not the UI; Add requirement/Confirm done/Blind buttons are not implemented.
+- The tab shows compact and detailed views, expandable requirement quotes, status icons with text labels, active tasks with elapsed time, and the blind-acceptance evidence and reviewer verdict side by side. Its empty state has a **Start Schopfloor** button that sends `/schopfloor` into the current chat, and the same button remains in the header once requirements exist. Explicit user actions parse pasted requirements in the empty state, add a requirement from the header, and mark a requirement done after an in-tab confirmation. The model still changes statuses only through `guardian_update_requirement`; there is no Blind button (use `guardian_blind_accept`) and no cancel button.
 - The tab needs DSH to resolve the session's directory (or a prior `guardian_*` call in that session); otherwise it shows "No manifest yet" for that session.
-- The read-only HTTP API (`/guardian/api/state`, `/guardian/api/events`) has no separate authentication and relies on the DSH web server's local trust boundary, with the Host/Origin/Sec-Fetch-Site trust check and the per-session SSE connection limit described above; it also ignores non-`GET` requests.
+- The HTTP API (`GET /guardian/api/state`, `GET /guardian/api/events`, and the POST action routes) has no separate authentication and relies on the DSH web server's local trust boundary, with the Host/Origin/Sec-Fetch-Site trust check and the per-session SSE connection limit described above. POST bodies must be JSON objects up to 1 MiB with known fields; other methods get `405`.
 - Live-checked in a headless DSH 0.2.2-rc.1 profile (see `docs/install-check.md`): `guardian_init`, `guardian_blind_accept`, the `schopfloor-auditor` preset and its guard were exercised with a real model, and the auditor's `write`, `pwsh` and `guardian_update_requirement` calls were rejected by the guard. Task subagents were started with a separate task route and the auditor with its own route, proving distinct per-role `agentOptions`. The task run hit an external provider quota after writing its file. The sidebar tab was checked live in DSH Desktop 0.2.3-alpha.4: before the rename (as Guardian) it opened from the right sidebar, showed the empty state, and updated over SSE after `guardian_init` and `guardian_update_requirement`; after the rename, `dsh-schopfloor` 0.1.0 was installed into the desktop profile and, after a DSH Desktop restart, the **Schopfloor** tab opened from the right sidebar with the empty state. The cancel dialog, end-to-end Skill invocation, SSE updates in the renamed tab, and `dsh plugin add` of the `.tgz` remain covered by unit tests and mocks only.
 
 ## Publishing

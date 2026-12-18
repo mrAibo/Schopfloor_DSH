@@ -4,7 +4,7 @@ import { launchTask, launchTasks, redactSecrets, runBlindAcceptance, shorten, ty
 import type { RequirementGuardian } from './service.js'
 import { findProjectRoot } from './store.js'
 import { GuardianError, REQUIREMENT_STATUSES, type AttemptRecord, type GuardianState, type RequirementStatus } from './types.js'
-import { validateTaskFields } from './validation.js'
+import { validateNote, validateTaskFields } from './validation.js'
 
 export function formatStatus(state: GuardianState): string {
   const done = state.requirements.filter((r) => r.status === 'done').length
@@ -96,6 +96,73 @@ export async function decideRequirementStatus(
   }
   const r = await guardian.setRequirementStatus(root, args.id, args.status, args.note, { expectManifestCreatedAt })
   return { changed: true, message: `${r.id} is now ${r.status}.` }
+}
+
+/**
+ * Atomic batch variant of {@link decideRequirementStatus}. All ids, statuses and
+ * notes are validated up front; cancellations are confirmed in one dialog, and
+ * a refusal or any validation error leaves every requirement untouched.
+ */
+export async function decideRequirementStatuses(
+  guardian: RequirementGuardian, root: string,
+  updates: Array<{ id: string; status: RequirementStatus; note?: string }>,
+  ask: UserQuestionsLike | undefined, exec: ToolExec,
+): Promise<{ changed: boolean; message: string }> {
+  if (!Array.isArray(updates) || updates.length === 0)
+    throw new GuardianError('INVALID_ARGUMENT', 'Parameter "updates" must be a non-empty array.')
+  const seen = new Set<string>()
+  for (const update of updates) {
+    if (!update || typeof update !== 'object' || Array.isArray(update))
+      throw new GuardianError('INVALID_ARGUMENT', 'Each update must be an object.')
+    if (typeof update.id !== 'string' || update.id.trim() === '')
+      throw new GuardianError('INVALID_ARGUMENT', 'Each update needs a non-empty "id".')
+    if (seen.has(update.id))
+      throw new GuardianError('INVALID_ARGUMENT', `Duplicate requirement ID in updates: ${update.id}.`)
+    seen.add(update.id)
+    if (!REQUIREMENT_STATUSES.includes(update.status))
+      return { changed: false, message: `Invalid status "${update.status}". Use: ${REQUIREMENT_STATUSES.join(', ')}.` }
+    validateNote(update.note)
+  }
+  let expectManifestCreatedAt: string | undefined
+  const cancelled = updates.filter((u) => u.status === 'cancelled')
+  if (cancelled.length > 0) {
+    if (!ask) return { changed: false, message: 'Cancelling a requirement needs the user to confirm in a dialog, but the user-questions service is unavailable. Status unchanged.' }
+    const state = await guardian.status(root)
+    if (!state) throw new GuardianError('NO_MANIFEST', 'No manifest yet. Call guardian_init first.')
+    for (const update of updates) {
+      if (!state.requirements.some((r) => r.id === update.id))
+        throw new GuardianError('UNKNOWN_REQUIREMENT', `Unknown requirement ID: ${update.id}.`)
+    }
+    expectManifestCreatedAt = state.createdAt
+    const ids = cancelled.map((u) => u.id).join(', ')
+    const detail = cancelled.map((u) => {
+      const req = state.requirements.find((r) => r.id === u.id)!
+      return `${u.id}: ${req.text}`
+    }).join('\n')
+    const reply = await ask.ask({
+      questions: [{
+        id: 'cancel',
+        question: cancelled.length === 1 ? `Cancel requirement ${ids}?` : `Cancel requirements ${ids}?`,
+        detail,
+        options: [{ label: 'Yes' }, { label: 'No' }],
+        intent: { kind: 'approval', approve: 'Yes', reject: 'No' },
+      }],
+      agent: exec.agent, signal: exec.signal,
+    })
+    if (reply.answers.find((a) => a.id === 'cancel')?.selected[0] !== 'Yes') {
+      return {
+        changed: false,
+        message: cancelled.length === 1 ? `The user did not confirm; ${ids} was not cancelled.` : 'The user did not confirm; requirements were not cancelled.',
+      }
+    }
+  }
+  const results = await guardian.setRequirementStatuses(root, updates, { expectManifestCreatedAt })
+  return {
+    changed: true,
+    message: results.length === 1
+      ? `${results[0]!.id} is now ${results[0]!.status}.`
+      : `Updated ${results.length} requirements: ${results.map((r) => `${r.id} is now ${r.status}`).join('; ')}.`,
+  }
 }
 
 const text = (description: string) => ({ type: 'string', description })
@@ -228,9 +295,59 @@ export function registerTools(
         })
         return `Batch finished (${results.length} task(s)):\n${lines.join('\n')}`
       }),
-    tool('guardian_update_requirement', 'Set a requirement status: open, in-progress, done or cancelled. Only you change statuses; finished tasks and acceptance reports never do. cancelled needs the user to confirm in a dialog.',
-      { id: text('Requirement ID, e.g. R02.'), status: { type: 'string', enum: [...REQUIREMENT_STATUSES], description: 'New status.' }, note: text('Optional note.') }, ['id', 'status'],
-      async (a, exec, root) => (await decideRequirementStatus(guardian, root, { id: need(a.id, 'id'), status: a.status, note: a.note === undefined ? undefined : need(a.note, 'note') }, ctx.get('userQuestions') as UserQuestionsLike | undefined, exec)).message),
+    tool('guardian_update_requirement', 'Set one requirement status with {id, status, note?}, or apply several decisions atomically with {updates: [{id, status, note?}]}. As the agent you change statuses only through this tool; the user can also mark a requirement done explicitly in the sidebar. Finished tasks and acceptance reports never change statuses. Cancelling any requirement needs the user to confirm in a dialog.',
+      {
+        id: text('Requirement ID, e.g. R02. Use this single form with status/note, or use "updates".'),
+        status: { type: 'string', enum: [...REQUIREMENT_STATUSES], description: 'New status.' },
+        note: text('Optional note.'),
+        updates: {
+          type: 'array', minItems: 1, maxItems: 100,
+          description: 'Several requirement decisions applied atomically in one write: [{ id, status, note? }]. Do not combine with id/status/note. Cancelling any requirement still asks the user to confirm.',
+          items: {
+            type: 'object',
+            properties: {
+              id: text('Requirement ID, e.g. R02.'),
+              status: { type: 'string', enum: [...REQUIREMENT_STATUSES], description: 'New status.' },
+              note: text('Optional note.'),
+            },
+            required: ['id', 'status'],
+            additionalProperties: false,
+          },
+        },
+      }, [],
+      async (a, exec, root) => {
+        const hasBatch = a.updates !== undefined
+        const hasSingle = a.id !== undefined || a.status !== undefined || a.note !== undefined
+        if (hasBatch && hasSingle) throw new GuardianError('INVALID_ARGUMENT', 'Use either "updates" or "id"/"status"/"note", not both.')
+        if (hasBatch) {
+          if (!Array.isArray(a.updates) || a.updates.length === 0)
+            throw new GuardianError('INVALID_ARGUMENT', 'Parameter "updates" must be a non-empty array.')
+          if (a.updates.length > 100)
+            throw new GuardianError('INVALID_ARGUMENT', 'At most 100 requirement updates may be applied at once.')
+          const updates = a.updates.map((raw: unknown, index: number) => {
+            if (typeof raw !== 'object' || raw === null || Array.isArray(raw))
+              throw new GuardianError('INVALID_ARGUMENT', `Update ${index + 1}: must be an object.`)
+            const record = raw as Record<string, unknown>
+            for (const key of Object.keys(record)) {
+              if (key !== 'id' && key !== 'status' && key !== 'note')
+                throw new GuardianError('INVALID_ARGUMENT', `Update ${index + 1}: unknown field: ${key}.`)
+            }
+            return {
+              id: need(record.id, `updates[${index}].id`),
+              status: need(record.status, `updates[${index}].status`) as RequirementStatus,
+              note: record.note === undefined ? undefined : need(record.note, `updates[${index}].note`),
+            }
+          })
+          return (await decideRequirementStatuses(guardian, root, updates, ctx.get('userQuestions') as UserQuestionsLike | undefined, exec)).message
+        }
+        if (a.id === undefined || a.status === undefined)
+          throw new GuardianError('INVALID_ARGUMENT', 'Parameter "id" and "status" are required when "updates" is not provided.')
+        return (await decideRequirementStatus(
+          guardian, root,
+          { id: need(a.id, 'id'), status: need(a.status, 'status') as RequirementStatus, note: a.note === undefined ? undefined : need(a.note, 'note') },
+          ctx.get('userQuestions') as UserQuestionsLike | undefined, exec,
+        )).message
+      }),
     tool('guardian_blind_accept', 'Start a blind acceptance review: before and independently of the reviewer, a deterministic evidence gate checks all declared artifacts on disk and the result is included in the reviewer prompt and stored in acceptance evidence. A fresh subagent in the read-only schopfloor-auditor preset gets the original requirements text, the project path, declared artifacts and acceptance criteria, and reports mismatches. If the deterministic check fails, the stored report explicitly shows the failure even if the reviewer answers "No mismatches". Its rights are limited to read, glob and grep inside the project (no .dsh/, no edits, no guardian_* tools). Waits for the report; it changes no statuses.', {}, [],
       async (_a, exec, root) => {
         const r = await runBlindAcceptance(guardian, runner, root, exec)

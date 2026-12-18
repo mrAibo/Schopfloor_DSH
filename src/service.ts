@@ -163,6 +163,48 @@ export class RequirementGuardian {
   }
 
   /**
+   * Apply several requirement status decisions atomically in one locked write.
+   * Every id/status/note is validated before any requirement is changed, so a
+   * bad entry leaves the whole manifest untouched.
+   */
+  setRequirementStatuses(
+    root: string,
+    updates: Array<{ id: string; status: RequirementStatus; note?: string }>,
+    opts: { expectManifestCreatedAt?: string } = {},
+  ): Promise<Requirement[]> {
+    return this.mutate(root, (state) => {
+      if (opts.expectManifestCreatedAt !== undefined && state.createdAt !== opts.expectManifestCreatedAt)
+        throw new GuardianError('UNKNOWN_REQUIREMENT', 'Manifest was replaced before status update.')
+      if (!Array.isArray(updates) || updates.length === 0)
+        throw new GuardianError('INVALID_ARGUMENT', 'Requirement updates must be a non-empty array.')
+      const seen = new Set<string>()
+      const targets: Array<{ req: Requirement; status: RequirementStatus; note: string | undefined }> = []
+      for (const update of updates) {
+        if (!update || typeof update !== 'object' || Array.isArray(update))
+          throw new GuardianError('INVALID_ARGUMENT', 'Each requirement update must be an object.')
+        if (typeof update.id !== 'string' || update.id.trim() === '')
+          throw new GuardianError('INVALID_ARGUMENT', 'Each requirement update needs a non-empty "id".')
+        if (seen.has(update.id))
+          throw new GuardianError('INVALID_ARGUMENT', `Duplicate requirement ID in updates: ${update.id}.`)
+        seen.add(update.id)
+        const nextStatus = validateRequirementStatus(update.status)
+        const nextNote = validateNote(update.note)
+        const req = state.requirements.find((r) => r.id === update.id)
+        if (!req) throw new GuardianError('UNKNOWN_REQUIREMENT', `Unknown requirement ID: ${update.id}.`)
+        targets.push({ req, status: nextStatus, note: nextNote })
+      }
+      const at = now()
+      for (const target of targets) {
+        target.req.status = target.status
+        if (target.note === '') delete target.req.note
+        else if (target.note !== undefined) target.req.note = target.note
+        target.req.updatedAt = at
+      }
+      return targets.map(({ req }) => ({ ...req }))
+    })
+  }
+
+  /**
    * Новая задача `running`; её `open`-требования → `in-progress` (остальные статусы не трогаем).
    */
   async addTask(root: string, input: NewTaskInput): Promise<Task> {

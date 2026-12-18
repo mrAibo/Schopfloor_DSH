@@ -239,6 +239,185 @@ function rejectUntrusted(req: HttpReq, res: HttpRes, options: HttpRouteOptions):
   return true
 }
 
+/** JSON bodies for the sidebar's explicit user actions are capped at 1 MiB. */
+export const MAX_JSON_BODY_BYTES = 1024 * 1024
+
+class HttpRequestError extends Error {
+  constructor(readonly status: number, readonly code: string, message: string) {
+    super(message)
+    this.name = 'HttpRequestError'
+  }
+}
+
+function readJsonObject(req: HttpReq): Promise<Record<string, unknown>> {
+  return new Promise((resolve, reject) => {
+    if (typeof req.on !== 'function') {
+      reject(new HttpRequestError(400, 'invalid-request', 'Request body is not readable.'))
+      return
+    }
+    const contentType = headerValues(req.headers, 'content-type')
+    if (contentType.invalid || contentType.values.length > 1
+      || (contentType.present && !/^application\/json(?:\s*;|$)/i.test((contentType.values[0] ?? '').trim()))) {
+      reject(new HttpRequestError(415, 'unsupported-media-type', 'Request body must be application/json.'))
+      return
+    }
+    const declaredLength = headerValues(req.headers, 'content-length')
+    if (declaredLength.values.length === 1) {
+      const length = Number(declaredLength.values[0])
+      if (Number.isFinite(length) && length > MAX_JSON_BODY_BYTES) {
+        reject(new HttpRequestError(413, 'payload-too-large', `Request body is too large (limit ${MAX_JSON_BODY_BYTES} bytes).`))
+        return
+      }
+    }
+    let settled = false
+    let size = 0
+    const chunks: Buffer[] = []
+    const cleanup = (): void => {
+      req.off?.('data', onData)
+      req.off?.('end', onEnd)
+      req.off?.('aborted', onAborted)
+      req.off?.('error', onError)
+    }
+    const fail = (status: number, code: string, message: string): void => {
+      if (settled) return
+      settled = true
+      cleanup()
+      reject(new HttpRequestError(status, code, message))
+    }
+    const onData = (chunk: Uint8Array | string): void => {
+      if (settled) return
+      const buffer = typeof chunk === 'string' ? Buffer.from(chunk, 'utf8') : Buffer.from(chunk)
+      size += buffer.length
+      if (size > MAX_JSON_BODY_BYTES) {
+        fail(413, 'payload-too-large', `Request body is too large (limit ${MAX_JSON_BODY_BYTES} bytes).`)
+        return
+      }
+      chunks.push(buffer)
+    }
+    const onEnd = (): void => {
+      if (settled) return
+      settled = true
+      cleanup()
+      const raw = Buffer.concat(chunks).toString('utf8')
+      let parsed: unknown
+      try {
+        parsed = JSON.parse(raw)
+      } catch {
+        reject(new HttpRequestError(400, 'invalid-request', 'Request body must be valid JSON.'))
+        return
+      }
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        reject(new HttpRequestError(400, 'invalid-request', 'JSON body must be an object.'))
+        return
+      }
+      resolve(parsed as Record<string, unknown>)
+    }
+    const onAborted = (): void => fail(400, 'invalid-request', 'Request body was aborted.')
+    const onError = (): void => fail(400, 'invalid-request', 'Request body could not be read.')
+    req.on('data', onData)
+    req.on('end', onEnd)
+    req.on?.('aborted', onAborted)
+    req.on?.('error', onError)
+  })
+}
+
+function rejectUnknownFields(body: Record<string, unknown>, allowed: readonly string[]): void {
+  for (const key of Object.keys(body)) {
+    if (!allowed.includes(key)) {
+      throw new HttpRequestError(400, 'invalid-request', `Unknown request field: ${key}.`)
+    }
+  }
+}
+
+function requireStringField(body: Record<string, unknown>, key: string): string {
+  const value = body[key]
+  if (typeof value !== 'string' || value.trim() === '') {
+    throw new HttpRequestError(400, 'invalid-request', `Field "${key}" must be a non-empty string.`)
+  }
+  return value
+}
+
+function guardianErrorStatus(code: string | undefined): number {
+  if (code === 'MANIFEST_EXISTS') return 409
+  if (code === 'NO_MANIFEST' || code === 'UNKNOWN_REQUIREMENT') return 404
+  return 400
+}
+
+type MutationRunner = (root: string, body: Record<string, unknown>) => Promise<unknown>
+
+function createMutationHandler(
+  guardian: RequirementGuardian,
+  resolveSessionRoot: SessionRootResolver | undefined,
+  options: HttpRouteOptions,
+  run: MutationRunner,
+) {
+  return async (req: HttpReq, res: HttpRes): Promise<void> => {
+    if (req.method !== 'POST') return send(res, 405, { ok: false, error: { code: 'method-error', message: 'POST only' } })
+    if (rejectUntrusted(req, res, options)) return
+    try {
+      const body = await readJsonObject(req)
+      const session = requireStringField(body, 'session')
+      const root = await resolveRequestRoot(guardian, session, resolveSessionRoot)
+      if (!root) throw new HttpRequestError(404, 'session-not-found', 'No project is attached to this session.')
+      const value = await run(root, body)
+      send(res, 200, { ok: true, value })
+    } catch (e) {
+      if (e instanceof HttpRequestError) {
+        return send(res, e.status, { ok: false, error: { code: e.code, message: e.message } })
+      }
+      const code = (e as { code?: string }).code
+      const status = httpStatusForError(code)
+      send(res, status, { ok: false, error: { code: code ?? 'internal', message: (e as Error).message } })
+    }
+  }
+}
+
+function httpStatusForError(code: string | undefined): number {
+  return guardianErrorStatus(code)
+}
+
+/**
+ * `POST /guardian/api/init` with `{ session, text }` — explicit user action
+ * from the tab's empty state. Never replaces an existing manifest.
+ */
+export function createInitHandler(
+  guardian: RequirementGuardian, resolveSessionRoot?: SessionRootResolver, options: HttpRouteOptions = {},
+) {
+  return createMutationHandler(guardian, resolveSessionRoot, options, async (root, body) => {
+    rejectUnknownFields(body, ['session', 'text'])
+    const text = requireStringField(body, 'text')
+    const state = await guardian.init(root, text, { replace: false })
+    return { root, state }
+  })
+}
+
+/** `POST /guardian/api/requirement` with `{ session, text }` — explicit user action. */
+export function createAddRequirementHandler(
+  guardian: RequirementGuardian, resolveSessionRoot?: SessionRootResolver, options: HttpRouteOptions = {},
+) {
+  return createMutationHandler(guardian, resolveSessionRoot, options, async (root, body) => {
+    rejectUnknownFields(body, ['session', 'text'])
+    const text = requireStringField(body, 'text')
+    const added = await guardian.addRequirements(root, text)
+    return { root, added }
+  })
+}
+
+/** `POST /guardian/api/requirement-done` with `{ session, id, note? }` — explicit user action. */
+export function createConfirmDoneHandler(
+  guardian: RequirementGuardian, resolveSessionRoot?: SessionRootResolver, options: HttpRouteOptions = {},
+) {
+  return createMutationHandler(guardian, resolveSessionRoot, options, async (root, body) => {
+    rejectUnknownFields(body, ['session', 'id', 'note'])
+    const id = requireStringField(body, 'id')
+    if (body.note !== undefined && typeof body.note !== 'string') {
+      throw new HttpRequestError(400, 'invalid-request', 'Field "note" must be a string.')
+    }
+    const requirement = await guardian.setRequirementStatus(root, id, 'done', body.note)
+    return { root, requirement }
+  })
+}
+
 /**
  * `GET /guardian/api/state?session=<id>` → `{ ok, value: { root, state | null } }`.
  * Явный `session` не откатывается на `lastRoot()`: сначала спрашиваем DSH (живой агент или
@@ -498,5 +677,29 @@ export function registerHttp(ctx: PluginCtx, guardian: RequirementGuardian, opti
       handler: createEventsHandler(guardian, resolver, options),
     }),
     'dsh-schopfloor: /guardian/api/events',
+  )
+  ctx.effect(
+    () => ctx.webServer.register({
+      kind: 'exact',
+      path: '/guardian/api/init',
+      handler: createInitHandler(guardian, resolver, options),
+    }),
+    'dsh-schopfloor: /guardian/api/init',
+  )
+  ctx.effect(
+    () => ctx.webServer.register({
+      kind: 'exact',
+      path: '/guardian/api/requirement',
+      handler: createAddRequirementHandler(guardian, resolver, options),
+    }),
+    'dsh-schopfloor: /guardian/api/requirement',
+  )
+  ctx.effect(
+    () => ctx.webServer.register({
+      kind: 'exact',
+      path: '/guardian/api/requirement-done',
+      handler: createConfirmDoneHandler(guardian, resolver, options),
+    }),
+    'dsh-schopfloor: /guardian/api/requirement-done',
   )
 }

@@ -100,7 +100,11 @@ export interface HttpReq {
   url?: string
   method?: string
   headers?: HttpHeaders
+  on?(event: 'data', listener: (chunk: Uint8Array | string) => void): unknown
+  on?(event: 'end', listener: () => void): unknown
   on?(event: 'close' | 'aborted' | 'error', listener: () => void): unknown
+  off?(event: 'data', listener: (chunk: Uint8Array | string) => void): unknown
+  off?(event: 'end', listener: () => void): unknown
   off?(event: 'close' | 'aborted' | 'error', listener: () => void): unknown
 }
 export interface HttpRes {

@@ -20,7 +20,21 @@ window.__ModuleLoader__.load({
         verdictPass: 'No mismatches', verdictFail: 'Mismatches reported', noReview: 'No verdict',
         attempts: (n) => `${n} attempt(s)`,
         connecting: 'Loading…', emptyTitle: 'No manifest yet',
-        empty: 'Paste a numbered list of requirements into the chat and ask the model to call guardian_init.',
+        empty: 'Paste a numbered list of requirements below, or into the chat and ask the model to call guardian_init.',
+        start: 'Start Schopfloor', starting: 'Starting Schopfloor…',
+        startHint: 'Sends /schopfloor to this chat.',
+        startError: 'Could not start Schopfloor. Open a chat session and try again.',
+        pastePlaceholder: 'Paste a numbered list of requirements (1. …, 2. …)…',
+        parse: 'Parse requirements', parsing: 'Parsing…',
+        parseError: 'Could not parse the requirements.',
+        addRequirement: '+ Add requirement',
+        addPlaceholder: 'New requirement(s), e.g. 14. Export the report to Markdown.',
+        add: 'Add', adding: 'Adding…',
+        addError: 'Could not add the requirement.',
+        confirmDone: 'Confirm done',
+        confirmDoneQuestion: 'Mark this requirement as done?',
+        confirm: 'Confirm', cancel: 'Cancel',
+        doneError: 'Could not mark the requirement as done.',
         emptySteps: [
           'Write requirements as a numbered list (1. …, 2. …).',
           'The agent creates the manifest and starts independent tasks.',
@@ -42,7 +56,21 @@ window.__ModuleLoader__.load({
         verdictPass: '未发现差异', verdictFail: '发现差异', noReview: '暂无结论',
         attempts: (n) => `${n} 次尝试`,
         connecting: '加载中…', emptyTitle: '尚无需求清单',
-        empty: '在对话中粘贴编号需求列表，并让模型调用 guardian_init。',
+        empty: '在下方或对话中粘贴编号需求列表，并让模型调用 guardian_init。',
+        start: '启动 Schopfloor', starting: '正在启动 Schopfloor…',
+        startHint: '在当前对话发送 /schopfloor。',
+        startError: '无法启动 Schopfloor，请打开对话后重试。',
+        pastePlaceholder: '粘贴编号需求列表（1. …，2. …）…',
+        parse: '解析需求', parsing: '解析中…',
+        parseError: '无法解析需求。',
+        addRequirement: '+ 添加需求',
+        addPlaceholder: '新需求，例如：14. 将报告导出为 Markdown。',
+        add: '添加', adding: '添加中…',
+        addError: '无法添加需求。',
+        confirmDone: '确认完成',
+        confirmDoneQuestion: '将此需求标记为已完成？',
+        confirm: '确认', cancel: '取消',
+        doneError: '无法将需求标记为已完成。',
         emptySteps: [
           '用编号列表写需求（1. …，2. …）。',
           '代理会创建清单并启动独立任务。',
@@ -64,7 +92,21 @@ window.__ModuleLoader__.load({
         verdictPass: 'No mismatches', verdictFail: 'Есть расхождения', noReview: 'Нет вердикта',
         attempts: (n) => `попыток: ${n}`,
         connecting: 'Загрузка…', emptyTitle: 'Манифеста пока нет',
-        empty: 'Вставьте в чат нумерованный список требований и попросите модель вызвать guardian_init.',
+        empty: 'Вставьте нумерованный список требований ниже или в чат и попросите модель вызвать guardian_init.',
+        start: 'Запустить Schopfloor', starting: 'Запуск Schopfloor…',
+        startHint: 'Отправляет /schopfloor в этот чат.',
+        startError: 'Не удалось запустить Schopfloor. Откройте чат и попробуйте снова.',
+        pastePlaceholder: 'Вставьте нумерованный список требований (1. …, 2. …)…',
+        parse: 'Разобрать требования', parsing: 'Разбор…',
+        parseError: 'Не удалось разобрать требования.',
+        addRequirement: '+ Добавить требование',
+        addPlaceholder: 'Новое требование, например: 14. Добавить экспорт отчёта в Markdown.',
+        add: 'Добавить', adding: 'Добавление…',
+        addError: 'Не удалось добавить требование.',
+        confirmDone: 'Подтвердить готово',
+        confirmDoneQuestion: 'Отметить требование как выполненное?',
+        confirm: 'Подтвердить', cancel: 'Отмена',
+        doneError: 'Не удалось отметить требование как выполненное.',
         emptySteps: [
           'Напишите требования нумерованным списком (1. …, 2. …).',
           'Агент создаст манифест и запустит независимые задачи.',
@@ -130,11 +172,21 @@ window.__ModuleLoader__.load({
     }
 
     function Panel(props) {
-      const { locale, session } = props
+      const { locale, session, onStart, onInit, onAddRequirement, onDone } = props
       const [snap, setSnap] = React.useState({ root: null, state: undefined, error: false, loaded: false })
       const [mode, setMode] = React.useState('compact')
       const [expanded, setExpanded] = React.useState({})
       const [now, setNow] = React.useState(Date.now())
+      const [starting, setStarting] = React.useState(false)
+      const [startError, setStartError] = React.useState(false)
+      const [initText, setInitText] = React.useState('')
+      const [initBusy, setInitBusy] = React.useState(false)
+      const [addingOpen, setAddingOpen] = React.useState(false)
+      const [addText, setAddText] = React.useState('')
+      const [addBusy, setAddBusy] = React.useState(false)
+      const [confirming, setConfirming] = React.useState(null)
+      const [doneBusy, setDoneBusy] = React.useState(null)
+      const [actionError, setActionError] = React.useState('')
       const [, bump] = React.useReducer((n) => n + 1, 0)
 
       React.useEffect(() => {
@@ -234,14 +286,114 @@ window.__ModuleLoader__.load({
         border: '1px solid var(--dsw-alias-border-l2)', background: 'transparent', color: 'var(--dsw-alias-label-secondary)',
       }
       const activeButtonStyle = { ...buttonStyle, color: 'var(--dsw-alias-label-primary)' }
+      const primaryButtonStyle = {
+        ...buttonStyle, color: 'var(--dsw-alias-state-business-primary)',
+        borderColor: 'var(--dsw-alias-state-business-primary)', fontSize: 12, padding: '5px 10px', fontWeight: 600,
+      }
       const sectionStyle = { marginTop: 14, marginBottom: 4, fontWeight: 600 }
       const cardStyle = { border: '1px solid var(--dsw-alias-border-l2)', borderRadius: 8, padding: 8, marginTop: 8 }
+      const inputStyle = {
+        font: 'inherit', fontSize: 12, width: '100%', boxSizing: 'border-box', minHeight: 54, padding: '6px 8px',
+        borderRadius: 6, border: '1px solid var(--dsw-alias-border-l2)', background: 'transparent',
+        color: 'var(--dsw-alias-label-primary)', resize: 'vertical',
+      }
+      const rowStyle = { display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', marginTop: 6 }
       const err = snap.error ? h('div', { style: errStyle }, t.error) : null
+      const messageOf = (error, fallback) => {
+        const text = error && error.message ? String(error.message) : ''
+        return text || fallback
+      }
+      const actionErrorNote = actionError
+        ? h('div', { role: 'alert', style: { ...errStyle, marginBottom: 0, fontSize: 11, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' } }, actionError)
+        : null
+
+      const parseRequirements = async () => {
+        if (!onInit || initBusy || !initText.trim()) return
+        setInitBusy(true)
+        setActionError('')
+        try {
+          await onInit(session, initText)
+          setInitText('')
+        } catch (error) {
+          setActionError(messageOf(error, t.parseError))
+        } finally {
+          setInitBusy(false)
+        }
+      }
+      const addRequirement = async () => {
+        if (!onAddRequirement || addBusy || !addText.trim()) return
+        setAddBusy(true)
+        setActionError('')
+        try {
+          await onAddRequirement(session, addText)
+          setAddText('')
+          setAddingOpen(false)
+        } catch (error) {
+          setActionError(messageOf(error, t.addError))
+        } finally {
+          setAddBusy(false)
+        }
+      }
+      const confirmDone = async (id) => {
+        if (!onDone || doneBusy) return
+        setDoneBusy(id)
+        setActionError('')
+        try {
+          await onDone(session, id)
+          setConfirming(null)
+        } catch (error) {
+          setActionError(messageOf(error, t.doneError))
+        } finally {
+          setDoneBusy(null)
+        }
+      }
+
+      const startSkill = async () => {
+        if (!onStart || starting) return
+        setStarting(true)
+        setStartError(false)
+        try {
+          await onStart(session)
+        } catch {
+          setStartError(true)
+        } finally {
+          setStarting(false)
+        }
+      }
+      const startButton = onStart
+        ? h('button', {
+          type: 'button', disabled: starting, onClick: startSkill, title: t.startHint,
+          style: starting ? { ...primaryButtonStyle, opacity: 0.6, cursor: 'default' } : primaryButtonStyle,
+        }, starting ? t.starting : t.start)
+        : null
+      const startErrorNote = startError
+        ? h('div', { role: 'alert', style: { ...errStyle, marginBottom: 0, fontSize: 11 } }, t.startError)
+        : null
+      const initForm = onInit && snap.loaded
+        ? h('div', { style: { marginTop: 10 } },
+          h('textarea', {
+            value: initText, placeholder: t.pastePlaceholder, 'aria-label': t.parse,
+            onChange: (event) => setInitText(event.target.value), style: inputStyle,
+          }),
+          h('div', { style: rowStyle },
+            h('button', {
+              type: 'button', disabled: initBusy || !initText.trim(), onClick: parseRequirements,
+              style: initBusy || !initText.trim() ? { ...primaryButtonStyle, opacity: 0.6, cursor: 'default' } : primaryButtonStyle,
+            }, initBusy ? t.parsing : t.parse),
+            actionErrorNote))
+        : null
 
       if (!st) {
         return h('div', { style: box }, err,
           h('div', { style: { fontWeight: 600, fontSize: 14, marginBottom: 6 } }, t.emptyTitle),
           h('div', { style: muted }, snap.loaded ? t.empty : t.connecting),
+          snap.loaded && startButton
+            ? h('div', { style: { marginTop: 10 } },
+              startButton,
+              h('div', { style: { ...muted, fontSize: 11, marginTop: 4 } }, t.startHint),
+              startErrorNote ? h('div', { style: { marginTop: 4 } }, startErrorNote) : null)
+            : null,
+          initForm,
           snap.loaded
             ? h('ol', { style: { ...muted, marginTop: 8, paddingLeft: 18 } },
               t.emptySteps.map((step, index) => h('li', { key: index, style: { marginBottom: 3 } }, step)))
@@ -257,13 +409,39 @@ window.__ModuleLoader__.load({
       const running = tasks.filter((x) => x.status === 'running')
       const toggle = (id) => setExpanded((previous) => ({ ...previous, [id]: !previous[id] }))
 
-      const header = h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 10 } },
+      const header = h('div', { style: { display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8, marginBottom: 10 } },
         h('span', { style: { fontWeight: 600, fontSize: 14 } }, t.title),
-        h('div', { style: { display: 'flex', gap: 4 }, role: 'group', 'aria-label': t.view },
-          ['compact', 'detailed'].map((key) => h('button', {
-            key, type: 'button', title: t[key], 'aria-pressed': mode === key,
-            onClick: () => setMode(key), style: mode === key ? activeButtonStyle : buttonStyle,
-          }, t[key]))))
+        h('div', { style: { display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4, minWidth: 0 } },
+          h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 4, alignItems: 'center', justifyContent: 'flex-end' } },
+            onAddRequirement
+              ? h('button', {
+                type: 'button', 'aria-expanded': addingOpen, title: t.addRequirement,
+                onClick: () => setAddingOpen((open) => !open),
+                style: addingOpen ? activeButtonStyle : buttonStyle,
+              }, t.addRequirement)
+              : null,
+            startButton,
+            h('div', { style: { display: 'flex', gap: 4 }, role: 'group', 'aria-label': t.view },
+              ['compact', 'detailed'].map((key) => h('button', {
+                key, type: 'button', title: t[key], 'aria-pressed': mode === key,
+                onClick: () => setMode(key), style: mode === key ? activeButtonStyle : buttonStyle,
+              }, t[key])))),
+          startErrorNote))
+      const addForm = addingOpen && onAddRequirement
+        ? h('div', { style: { ...cardStyle, marginTop: 0, marginBottom: 8 } },
+          h('textarea', {
+            value: addText, placeholder: t.addPlaceholder, 'aria-label': t.addRequirement,
+            onChange: (event) => setAddText(event.target.value), style: inputStyle,
+          }),
+          h('div', { style: rowStyle },
+            h('button', {
+              type: 'button', disabled: addBusy || !addText.trim(), onClick: addRequirement,
+              style: addBusy || !addText.trim() ? { ...primaryButtonStyle, opacity: 0.6, cursor: 'default' } : primaryButtonStyle,
+            }, addBusy ? t.adding : t.add),
+            h('button', {
+              type: 'button', onClick: () => { setAddingOpen(false); setAddText('') }, style: buttonStyle,
+            }, t.cancel)))
+        : null
 
       const activeSection = running.length
         ? h('div', { style: cardStyle },
@@ -304,6 +482,20 @@ window.__ModuleLoader__.load({
               : null,
             (r.note && (mode === 'detailed' || open))
               ? h('div', { style: { ...muted, marginTop: 4, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' } }, r.note)
+              : null,
+            onDone && r.status !== 'done' && r.status !== 'cancelled'
+              ? (confirming === r.id
+                ? h('div', { style: { ...rowStyle, marginTop: 4 } },
+                  h('span', { style: { fontSize: 11, ...muted } }, t.confirmDoneQuestion),
+                  h('button', {
+                    type: 'button', disabled: doneBusy === r.id, onClick: () => confirmDone(r.id),
+                    style: doneBusy === r.id ? { ...activeButtonStyle, opacity: 0.6, cursor: 'default' } : activeButtonStyle,
+                  }, t.confirm),
+                  h('button', { type: 'button', onClick: () => setConfirming(null), style: buttonStyle }, t.cancel))
+                : h('button', {
+                  type: 'button', title: t.confirmDone, onClick: () => setConfirming(r.id),
+                  style: { ...buttonStyle, marginTop: 4 },
+                }, t.confirmDone))
               : null))
       })
 
@@ -372,6 +564,8 @@ window.__ModuleLoader__.load({
       return h('div', { style: box },
         err,
         header,
+        actionError ? h('div', { style: { marginBottom: 8 } }, actionErrorNote) : null,
+        addForm,
         h('div', { style: { display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 4 } },
           h('span', { style: { fontWeight: 600, fontSize: 18, fontVariantNumeric: 'tabular-nums' } }, t.progress(done, reqs.length)),
           h('span', { style: { ...muted, fontSize: 11 } }, t.percent(pct))),
@@ -387,10 +581,51 @@ window.__ModuleLoader__.load({
     }
 
     return {
-      inject: ['slots'],
+      inject: ['slots', 'sessions'],
       apply(ctx) {
         let locale
         try { locale = ctx.locale } catch { locale = undefined }
+        const post = async (path, payload) => {
+          const transport = typeof globalThis !== 'undefined' && globalThis.__DSH_TRANSPORT__
+            && typeof globalThis.__DSH_TRANSPORT__.fetch === 'function'
+            ? globalThis.__DSH_TRANSPORT__.fetch.bind(globalThis.__DSH_TRANSPORT__)
+            : (typeof fetch === 'function' ? fetch.bind(globalThis) : undefined)
+          if (!transport) throw new Error('No transport')
+          const res = await transport(path, {
+            method: 'POST', cache: 'no-store',
+            headers: { 'content-type': 'application/json', accept: 'application/json' },
+            body: JSON.stringify(payload),
+          })
+          if (!res) throw new Error('Request failed')
+          let data
+          try { data = await res.json() } catch { data = undefined }
+          if (!res.ok || !data || data.ok !== true) {
+            const error = data && data.error
+            throw new Error(error && error.message ? String(error.message) : 'Request failed')
+          }
+          return data.value
+        }
+        const startSkill = async (sessionId) => {
+          if (!sessionId) throw new Error('No session')
+          const sessions = (() => { try { return ctx.sessions } catch { return undefined } })()
+          const binding = sessions && typeof sessions.binding === 'function' ? sessions.binding(sessionId) : undefined
+          const live = binding && binding.session
+          if (!live || typeof live.prompt !== 'function') throw new Error('Session is not ready')
+          const result = await live.prompt([{ type: 'text', text: '/schopfloor' }], 'queue')
+          if (!result || result.ok !== true) throw new Error('Prompt rejected')
+        }
+        const initManifest = async (sessionId, text) => {
+          if (!sessionId) throw new Error('No session')
+          await post('/guardian/api/init', { session: sessionId, text })
+        }
+        const addRequirement = async (sessionId, text) => {
+          if (!sessionId) throw new Error('No session')
+          await post('/guardian/api/requirement', { session: sessionId, text })
+        }
+        const confirmDone = async (sessionId, id) => {
+          if (!sessionId) throw new Error('No session')
+          await post('/guardian/api/requirement-done', { session: sessionId, id })
+        }
         ctx.inject(['sidebarRightTabs'], (inj) => {
           const tabs = inj.get ? inj.get('sidebarRightTabs') : ctx.sidebarRightTabs
           return tabs.register({
@@ -401,7 +636,10 @@ window.__ModuleLoader__.load({
         })
         ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register(
           { name: 'sidebar.right.pane.tab', key: TAB_ID },
-          (p) => h(Panel, { locale, session: p && p.sessionId })))
+          (p) => h(Panel, {
+            locale, session: p && p.sessionId, onStart: startSkill,
+            onInit: initManifest, onAddRequirement: addRequirement, onDone: confirmDone,
+          })))
       },
     }
   },

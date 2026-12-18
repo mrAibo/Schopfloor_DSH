@@ -6,21 +6,36 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { HttpHeaders, HttpReq, HttpRes, PluginCtx } from './dsh.js'
 import {
-  checkRequestTrust, createEventsHandler, createStateHandler, parseAuthority, registerHttp,
+  checkRequestTrust, createAddRequirementHandler, createConfirmDoneHandler, createEventsHandler, createInitHandler,
+  createStateHandler, parseAuthority, registerHttp,
 } from './http.js'
 import { RequirementGuardian } from './service.js'
 
 type Handler = (req: HttpReq, res: HttpRes) => void | Promise<void>
 const tick = (ms = 20) => new Promise((resolve) => setTimeout(resolve, ms))
 
-async function call(handler: Handler, url: string, method = 'GET', headers: HttpHeaders = { host: 'localhost' }) {
+async function call(
+  handler: Handler, url: string, method = 'GET', headers: HttpHeaders = { host: 'localhost' }, payload?: unknown,
+) {
   let body = ''
   const res: HttpRes = {
     statusCode: 0,
     setHeader() {},
     end(chunk) { body = chunk ?? '' },
   }
-  await handler({ url, method, headers } as HttpReq, res)
+  const hasContentType = Object.keys(headers).some((key) => key.toLowerCase() === 'content-type')
+  const requestHeaders = payload !== undefined && !hasContentType
+    ? { ...headers, 'content-type': 'application/json' }
+    : headers
+  const req = new EventEmitter()
+  Object.assign(req, { url, method, headers: requestHeaders })
+  const pending = handler(req as unknown as HttpReq, res)
+  if (payload !== undefined) {
+    const text = typeof payload === 'string' ? payload : JSON.stringify(payload)
+    req.emit('data', Buffer.from(text))
+    req.emit('end')
+  }
+  await pending
   return { status: res.statusCode, body: JSON.parse(body) }
 }
 
@@ -126,7 +141,9 @@ test('state endpoint prefers the live DSH working directory over a stale learned
   const moved = await call(handler!, '/guardian/api/state?session=moved')
   assert.equal(moved.body.value.root, newRoot)
   assert.equal(moved.body.value.state.requirements[0].text, 'New')
-  assert.deepEqual(Object.keys(routes).sort(), ['/guardian/api/events', '/guardian/api/state'])
+  assert.deepEqual(Object.keys(routes).sort(), [
+    '/guardian/api/events', '/guardian/api/init', '/guardian/api/requirement', '/guardian/api/requirement-done', '/guardian/api/state',
+  ])
 })
 
 test('state endpoint resolves a stored session through workspaceFiles.scopeOf after restart', async () => {
@@ -658,4 +675,90 @@ test('events endpoint clears the heartbeat timer and subscription on close, abor
   const afterError = errored.res.chunks.length
   await tick(35)
   assert.equal(errored.res.chunks.length, afterError)
+})
+
+test('sidebar mutation handlers initialize the manifest, add requirements and confirm done', async () => {
+  const guardian = new RequirementGuardian()
+  const root = await mkdtemp(join(tmpdir(), 'guardian-http-actions-'))
+  guardian.rememberSession('sess-actions', root)
+  const init = createInitHandler(guardian)
+  const add = createAddRequirementHandler(guardian)
+  const done = createConfirmDoneHandler(guardian)
+
+  const wrongMethod = await call(init, '/guardian/api/init', 'GET')
+  assert.equal(wrongMethod.status, 405)
+
+  const untrusted = await call(init, '/guardian/api/init', 'POST', { host: 'evil.test' }, {
+    session: 'sess-actions', text: '1. First',
+  })
+  assert.equal(untrusted.status, 403)
+  assert.equal(await guardian.status(root), undefined)
+
+  const crossSite = await call(init, '/guardian/api/init', 'POST', {
+    host: 'localhost', 'sec-fetch-site': 'cross-site',
+  }, { session: 'sess-actions', text: '1. First' })
+  assert.equal(crossSite.status, 403)
+  assert.equal(await guardian.status(root), undefined)
+
+  const wrongType = await call(init, '/guardian/api/init', 'POST', {
+    host: 'localhost', 'content-type': 'text/plain',
+  }, { session: 'sess-actions', text: '1. First' })
+  assert.equal(wrongType.status, 415)
+
+  const missingSession = await call(init, '/guardian/api/init', 'POST', { host: 'localhost' }, { text: '1. First' })
+  assert.equal(missingSession.status, 400)
+
+  const unknownSession = await call(init, '/guardian/api/init', 'POST', { host: 'localhost' }, {
+    session: 'nobody', text: '1. First',
+  })
+  assert.equal(unknownSession.status, 404)
+  assert.equal(unknownSession.body.error.code, 'session-not-found')
+
+  const unknownField = await call(init, '/guardian/api/init', 'POST', { host: 'localhost' }, {
+    session: 'sess-actions', text: '1. First', replace: true,
+  })
+  assert.equal(unknownField.status, 400)
+  assert.equal(await guardian.status(root), undefined)
+
+  const created = await call(init, '/guardian/api/init', 'POST', { host: 'localhost' }, {
+    session: 'sess-actions', text: '1. First\n2. Second',
+  })
+  assert.equal(created.status, 200)
+  assert.equal(created.body.ok, true)
+  assert.equal(created.body.value.root, root)
+  assert.deepEqual(created.body.value.state.requirements.map((r: any) => r.id), ['R01', 'R02'])
+
+  const existing = await call(init, '/guardian/api/init', 'POST', { host: 'localhost' }, {
+    session: 'sess-actions', text: '1. Other',
+  })
+  assert.equal(existing.status, 409)
+  assert.equal(existing.body.error.code, 'MANIFEST_EXISTS')
+  assert.equal((await guardian.status(root))?.requirements.length, 2)
+
+  const invalidJson = await call(add, '/guardian/api/requirement', 'POST', { host: 'localhost' }, '{')
+  assert.equal(invalidJson.status, 400)
+  assert.equal(invalidJson.body.error.code, 'invalid-request')
+
+  const added = await call(add, '/guardian/api/requirement', 'POST', { host: 'localhost' }, {
+    session: 'sess-actions', text: '3. Third',
+  })
+  assert.equal(added.status, 200)
+  assert.deepEqual(added.body.value.added.map((r: any) => r.id), ['R03'])
+  assert.equal(added.body.value.added[0].status, 'open')
+
+  const doneResponse = await call(done, '/guardian/api/requirement-done', 'POST', { host: 'localhost' }, {
+    session: 'sess-actions', id: 'R03',
+  })
+  assert.equal(doneResponse.status, 200)
+  assert.equal(doneResponse.body.value.requirement.status, 'done')
+  assert.equal((await guardian.status(root))?.requirements.find((r) => r.id === 'R03')?.status, 'done')
+
+  const unknownRequirement = await call(done, '/guardian/api/requirement-done', 'POST', { host: 'localhost' }, {
+    session: 'sess-actions', id: 'R99',
+  })
+  assert.equal(unknownRequirement.status, 404)
+  assert.equal(unknownRequirement.body.error.code, 'UNKNOWN_REQUIREMENT')
+
+  const badMethod = await call(done, '/guardian/api/requirement-done', 'GET')
+  assert.equal(badMethod.status, 405)
 })
