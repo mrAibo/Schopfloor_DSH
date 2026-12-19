@@ -825,6 +825,7 @@ export interface TaskBatchResult {
   ok: boolean
   task?: Task
   error?: string
+  skipped?: boolean
 }
 
 /**
@@ -846,6 +847,10 @@ export async function launchTasks(
     for (;;) {
       const index = next++
       if (index >= inputs.length) return
+      if (exec.signal.aborted) {
+        results[index] = { index, ok: false, skipped: true, error: 'Cancelled before start: the tool call was aborted.' }
+        continue
+      }
       let settle!: () => void
       const settled = new Promise<void>((resolve) => { settle = resolve })
       try {

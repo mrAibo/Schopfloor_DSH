@@ -8,9 +8,25 @@ window.__ModuleLoader__.load({
     const STREAM_PATH = '/guardian/api/events'
     const MONO = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
 
+    // The tab chip and the sidebar guide both draw this glyph beside the title.
+    // icon.svg is package metadata for DSH/Market; the sidebar needs a React
+    // component because it renders the title through a slot.
+    function SchopfloorIcon(props) {
+      const size = props && typeof props.size === 'number' ? props.size : 16
+      return h('svg', {
+        width: size, height: size, viewBox: '0 0 36 36', fill: 'none',
+        className: props && props.className, 'aria-hidden': 'true',
+        style: { flex: 'none', color: 'currentColor' },
+      },
+      h('rect', { x: 7, y: 6, width: 22, height: 24, rx: 3, stroke: 'currentColor', strokeWidth: 2 }),
+      h('path', { d: 'M12 13l2 2 3-3.5M12 21l2 2 3-3.5', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round' }),
+      h('path', { d: 'M20 14h5M20 22h5', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round' }))
+    }
+
     const T = {
       en: {
         title: 'Schopfloor', desc: 'Requirements, tasks and acceptance progress',
+        quickOpen: 'Open Schopfloor', working: 'Schopfloor is working',
         progress: (n, m) => `${n}/${m}`, percent: (n) => `${n}%`,
         compact: 'Compact', detailed: 'Detailed', view: 'View',
         reqs: 'Requirements', tasks: 'Tasks', active: 'Active tasks', none: 'No tasks yet',
@@ -51,6 +67,7 @@ window.__ModuleLoader__.load({
       },
       zh: {
         title: 'Schopfloor', desc: '需求、任务与验收进度',
+        quickOpen: '打开 Schopfloor', working: 'Schopfloor 正在运行',
         progress: (n, m) => `${n}/${m}`, percent: (n) => `${n}%`,
         compact: '紧凑', detailed: '详细', view: '视图',
         reqs: '需求', tasks: '任务', active: '进行中的任务', none: '暂无任务',
@@ -91,6 +108,7 @@ window.__ModuleLoader__.load({
       },
       ru: {
         title: 'Schopfloor', desc: 'Требования, задачи и ход приёмки',
+        quickOpen: 'Открыть Schopfloor', working: 'Schopfloor работает',
         progress: (n, m) => `${n}/${m}`, percent: (n) => `${n}%`,
         compact: 'Компактно', detailed: 'Подробно', view: 'Вид',
         reqs: 'Требования', tasks: 'Задачи', active: 'Активные задачи', none: 'Задач пока нет',
@@ -183,6 +201,101 @@ window.__ModuleLoader__.load({
       return /^No mismatches[.!]?$/i.test(text) ? 'pass' : 'fail'
     }
 
+    const channels = new Map()
+
+    function emitChannel(channel, snap) {
+      channel.snap = snap
+      for (const listener of Array.from(channel.listeners)) {
+        try { listener(snap) } catch { /* keep other subscribers alive */ }
+      }
+    }
+
+    function startChannel(channel, session) {
+      if (channel.started) return
+      channel.started = true
+      const url = STREAM_PATH + (session ? '?session=' + encodeURIComponent(session) : '')
+      const fail = () => {
+        if (!channel.stopped && !channel.snap.error) emitChannel(channel, { ...channel.snap, error: true, loaded: true })
+      }
+      const receive = (text) => {
+        if (channel.stopped) return
+        let body
+        try { body = JSON.parse(text) } catch { fail(); return }
+        if (!body || body.ok !== true) { fail(); return }
+        const value = body.value || {}
+        emitChannel(channel, { root: value.root == null ? null : value.root, state: value.state || undefined, error: false, loaded: true })
+      }
+      const transport = typeof globalThis !== 'undefined' && globalThis.__DSH_TRANSPORT__
+        && typeof globalThis.__DSH_TRANSPORT__.fetch === 'function' ? globalThis.__DSH_TRANSPORT__.fetch.bind(globalThis.__DSH_TRANSPORT__) : undefined
+      if (transport) {
+        const connect = async () => {
+          while (!channel.stopped) {
+            channel.abort = typeof AbortController !== 'undefined' ? new AbortController() : undefined
+            try {
+              const res = await transport(url, {
+                method: 'GET', cache: 'no-store', headers: { accept: 'text/event-stream' }, signal: channel.abort && channel.abort.signal,
+              })
+              if (!res || !res.ok || !res.body || !res.body.getReader) throw new Error('stream unavailable')
+              const reader = res.body.getReader()
+              const decoder = new TextDecoder()
+              let buffer = ''
+              for (;;) {
+                const chunk = await reader.read()
+                if (channel.stopped) return
+                if (chunk.done) break
+                buffer += decoder.decode(chunk.value, { stream: true })
+                let sep
+                while ((sep = buffer.indexOf('\n\n')) >= 0) {
+                  const frame = buffer.slice(0, sep)
+                  buffer = buffer.slice(sep + 2)
+                  for (const line of frame.split('\n')) {
+                    if (line.startsWith('data:')) receive(line.slice(5).trim())
+                  }
+                }
+              }
+            } catch {
+              if (channel.stopped) return
+              fail()
+            }
+            if (channel.stopped) return
+            await new Promise((resolve) => { channel.retryTimer = setTimeout(resolve, 1500) })
+          }
+        }
+        void connect()
+      } else if (typeof EventSource !== 'undefined') {
+        channel.source = new EventSource(url)
+        channel.source.onmessage = (event) => receive(event.data)
+        channel.source.onerror = () => fail()
+      } else {
+        fail()
+      }
+    }
+
+    function subscribeChannel(session, listener) {
+      let channel = channels.get(session)
+      if (!channel) {
+        channel = {
+          snap: { root: null, state: undefined, error: false, loaded: false },
+          listeners: new Set(), started: false, stopped: false,
+          source: undefined, abort: undefined, retryTimer: undefined,
+        }
+        channels.set(session, channel)
+      }
+      channel.listeners.add(listener)
+      if (channel.snap.loaded) listener(channel.snap)
+      startChannel(channel, session)
+      return () => {
+        channel.listeners.delete(listener)
+        if (channel.listeners.size === 0) {
+          channel.stopped = true
+          if (channel.abort) channel.abort.abort()
+          if (channel.source) channel.source.close()
+          if (channel.retryTimer) clearTimeout(channel.retryTimer)
+          if (channels.get(session) === channel) channels.delete(session)
+        }
+      }
+    }
+
     function Panel(props) {
       const { locale, session, onStart, onInit, onAddRequirement, onDone, onBlind, onCancel } = props
       const [snap, setSnap] = React.useState({ root: null, state: undefined, error: false, loaded: false })
@@ -204,76 +317,7 @@ window.__ModuleLoader__.load({
       const [actionError, setActionError] = React.useState('')
       const [, bump] = React.useReducer((n) => n + 1, 0)
 
-      React.useEffect(() => {
-        let stopped = false
-        let source
-        let abort
-        let retryTimer
-        const url = STREAM_PATH + (session ? '?session=' + encodeURIComponent(session) : '')
-        const fail = () => {
-          if (!stopped) setSnap((p) => (p.error ? p : { ...p, error: true, loaded: true }))
-        }
-        const receive = (text) => {
-          if (stopped) return
-          let body
-          try { body = JSON.parse(text) } catch { fail(); return }
-          if (!body || body.ok !== true) { fail(); return }
-          const value = body.value || {}
-          setSnap({ root: value.root == null ? null : value.root, state: value.state || undefined, error: false, loaded: true })
-        }
-        const transport = typeof globalThis !== 'undefined' && globalThis.__DSH_TRANSPORT__
-          && typeof globalThis.__DSH_TRANSPORT__.fetch === 'function' ? globalThis.__DSH_TRANSPORT__.fetch.bind(globalThis.__DSH_TRANSPORT__) : undefined
-
-        if (transport) {
-          const connect = async () => {
-            while (!stopped) {
-              abort = typeof AbortController !== 'undefined' ? new AbortController() : undefined
-              try {
-                const res = await transport(url, {
-                  method: 'GET', cache: 'no-store', headers: { accept: 'text/event-stream' }, signal: abort && abort.signal,
-                })
-                if (!res || !res.ok || !res.body || !res.body.getReader) throw new Error('stream unavailable')
-                const reader = res.body.getReader()
-                const decoder = new TextDecoder()
-                let buffer = ''
-                for (;;) {
-                  const chunk = await reader.read()
-                  if (stopped) return
-                  if (chunk.done) break
-                  buffer += decoder.decode(chunk.value, { stream: true })
-                  let sep
-                  while ((sep = buffer.indexOf('\n\n')) >= 0) {
-                    const frame = buffer.slice(0, sep)
-                    buffer = buffer.slice(sep + 2)
-                    for (const line of frame.split('\n')) {
-                      if (line.startsWith('data:')) receive(line.slice(5).trim())
-                    }
-                  }
-                }
-              } catch {
-                if (stopped) return
-                fail()
-              }
-              if (stopped) return
-              await new Promise((resolve) => { retryTimer = setTimeout(resolve, 1500) })
-            }
-          }
-          void connect()
-        } else if (typeof EventSource !== 'undefined') {
-          source = new EventSource(url)
-          source.onmessage = (event) => receive(event.data)
-          source.onerror = () => fail()
-        } else {
-          fail()
-        }
-
-        return () => {
-          stopped = true
-          if (abort) abort.abort()
-          if (source) source.close()
-          if (retryTimer) clearTimeout(retryTimer)
-        }
-      }, [session])
+      React.useEffect(() => subscribeChannel(session, setSnap), [session])
 
       React.useEffect(() => {
         try { return locale && locale.subscribe ? locale.subscribe(bump) : undefined } catch { return undefined }
@@ -700,14 +744,115 @@ window.__ModuleLoader__.load({
           if (!sessionId) throw new Error('No session')
           await post('/guardian/api/requirement-cancel', { session: sessionId, id })
         }
+        let sidebarRight
+        ctx.inject(['sidebarRight'], (inj) => {
+          if (inj && typeof inj.get === 'function') {
+            try { sidebarRight = inj.get('sidebarRight') } catch { sidebarRight = undefined }
+          }
+          if (!sidebarRight) {
+            try { sidebarRight = ctx.sidebarRight } catch { sidebarRight = undefined }
+          }
+          return () => { sidebarRight = undefined }
+        })
+        const getSidebar = () => {
+          if (sidebarRight) return sidebarRight
+          try { return ctx.sidebarRight } catch { return undefined }
+        }
+        const tabsInSession = (sessionId) => {
+          try {
+            const sidebar = getSidebar()
+            if (!sidebar || typeof sidebar.tabsIn !== 'function') return []
+            const tabs = sidebar.tabsIn(sessionId)
+            return Array.isArray(tabs) ? tabs : []
+          } catch { return [] }
+        }
+        const hasSchopfloorTab = (sessionId) => tabsInSession(sessionId).some((tab) => tab && tab.kind === 'schopfloor')
+        const openSchopfloor = (sessionId) => {
+          if (!sessionId) return false
+          try {
+            const sidebar = getSidebar()
+            if (!sidebar) return false
+            const existing = tabsInSession(sessionId).find((tab) => tab && tab.kind === 'schopfloor')
+            if (existing) {
+              if (typeof sidebar.focus === 'function' && existing.id !== undefined) sidebar.focus(existing.id)
+              return true
+            }
+            if (typeof sidebar.openTabIn === 'function') {
+              sidebar.openTabIn(sessionId, 'schopfloor')
+              return true
+            }
+            if (typeof sidebar.openTab === 'function') {
+              sidebar.openTab('schopfloor')
+              return true
+            }
+            return false
+          } catch { return false }
+        }
+        const autoOpened = new Set()
+        const autoOpen = (sessionId) => {
+          if (!sessionId || autoOpened.has(sessionId)) return
+          if (typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+            && !window.matchMedia('(width > 768px)').matches) return
+          let attempt = 0
+          let opened = false
+          const tryOpen = () => {
+            if (autoOpened.has(sessionId)) return
+            if (hasSchopfloorTab(sessionId)) { autoOpened.add(sessionId); return }
+            if (!opened) { openSchopfloor(sessionId); opened = true }
+            if (hasSchopfloorTab(sessionId)) { autoOpened.add(sessionId); return }
+            attempt += 1
+            if (attempt < 5) setTimeout(tryOpen, 200)
+          }
+          tryOpen()
+        }
+        const SchopfloorHeaderAction = (props) => {
+          const sessionId = props && props.sessionId
+          const [snap, setSnap] = React.useState({ root: null, state: undefined, error: false, loaded: false })
+          const [, bump] = React.useReducer((n) => n + 1, 0)
+          React.useEffect(() => (sessionId ? subscribeChannel(sessionId, setSnap) : undefined), [sessionId])
+          React.useEffect(() => { if (sessionId) autoOpen(sessionId) }, [sessionId])
+          React.useEffect(() => {
+            try { return locale && typeof locale.subscribe === 'function' ? locale.subscribe(bump) : undefined } catch { return undefined }
+          }, [locale])
+          const t = dict(locale)
+          const st = snap.state
+          const active = Boolean(st && (
+            (st.tasks || []).some((x) => x.status === 'running')
+            || (st.requirements || []).some((x) => x.status === 'in-progress')))
+          const title = active ? t.working : t.quickOpen
+          return h('button', {
+            type: 'button', title, 'aria-label': title,
+            onClick: () => { openSchopfloor(sessionId) },
+            style: {
+              display: 'inline-flex', alignItems: 'center', gap: 5, height: 24, padding: '2px 8px',
+              font: 'inherit', fontSize: 12, whiteSpace: 'nowrap', cursor: 'pointer', borderRadius: 6,
+              border: '1px solid var(--dsw-alias-border-l2)', background: 'transparent',
+              color: 'var(--dsw-alias-label-secondary)',
+            },
+          },
+          h(SchopfloorIcon, { size: 14 }),
+          h('span', null, t.title),
+          active ? h('span', {
+            'aria-hidden': 'true', title,
+            style: {
+              width: 6, height: 6, borderRadius: '50%', display: 'inline-block',
+              background: 'var(--dsw-alias-state-business-primary)',
+            },
+          }) : null)
+        }
         ctx.inject(['sidebarRightTabs'], (inj) => {
           const tabs = inj.get ? inj.get('sidebarRightTabs') : ctx.sidebarRightTabs
           return tabs.register({
             id: TAB_ID, kind: 'schopfloor', priority: 'extension',
             title: () => dict(locale).title,
-            guide: [{ id: 'schopfloor', order: 100, title: () => dict(locale).title, description: () => dict(locale).desc }],
+            guide: [{ id: 'schopfloor', order: 100, title: () => dict(locale).title, description: () => dict(locale).desc, icon: SchopfloorIcon }],
           })
         })
+        const SchopfloorTitle = () => h('span', {
+          style: { display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0 },
+        },
+        h(SchopfloorIcon, { size: 16 }),
+        h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, dict(locale).title))
         ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register(
           { name: 'sidebar.right.pane.tab', key: TAB_ID },
           (p) => h(Panel, {
@@ -715,6 +860,12 @@ window.__ModuleLoader__.load({
             onInit: initManifest, onAddRequirement: addRequirement, onDone: confirmDone,
             onBlind: runBlindAcceptance, onCancel: cancelRequirement,
           })))
+        ctx.slots.inject('sidebar.right.pane.tab.title', () => ctx.slots.register(
+          { name: 'sidebar.right.pane.tab.title', key: TAB_ID },
+          SchopfloorTitle))
+        ctx.slots.inject('conversation.session.header.actions', () => ctx.slots.register(
+          { name: 'conversation.session.header.actions', id: 'schopfloor-quick-open' },
+          SchopfloorHeaderAction))
       },
     }
   },

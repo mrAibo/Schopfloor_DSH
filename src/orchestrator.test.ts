@@ -1244,7 +1244,7 @@ test('provider secrets never reach the attempt journal, task state, logs or guar
     assert.doesNotMatch(entry, /Authorization|api_key|password=|Bearer SECRET/, entry)
   }
   const { formatStatusReport } = await import('./tools.js')
-  const status = formatStatusReport(state)
+  const status = formatStatusReport(state, undefined, 'full')
   for (const secret of ['SECRET-ACTIVATION-TOKEN', 'SUPERSECRETKEY', 'SECRET-RUNTIME-TOKEN', 'hunter2', 'sk-abcdef123456']) {
     assert.equal(status.includes(secret), false, `status leaked ${secret}`)
   }
@@ -1304,4 +1304,70 @@ test('launchTasks bounds parallel starts and waits for every task result', async
   assert.deepEqual(results.map((r) => r.ok), [true, true, true, true])
   assert.deepEqual(results.map((r) => r.task?.status), ['done', 'done', 'done', 'done'])
   assert.equal(maxActive, 2)
+})
+
+test('launchTasks does not start new tasks after the tool call is aborted', async () => {
+  const { guardian, root } = await makeGuardian('1. A\n2. B\n3. C')
+  const controller = new AbortController()
+  const started: string[] = []
+  let release!: (result: RunResult) => void
+  const runner: TaskRunner = {
+    async run(t) {
+      started.push(t.title)
+      controller.abort()
+      return {
+        childId: `child-${t.title}`,
+        result: new Promise<RunResult>((resolve) => { release = resolve }),
+      }
+    },
+    async audit() { throw new Error('unused') },
+  }
+  const inputs = ['one', 'two', 'three'].map((title, index) => ({
+    title, description: 'd', requirementIds: [`R0${index + 1}`],
+  }))
+  const batch = launchTasks(
+    guardian, runner, root, inputs,
+    { agent: { session: { id: 's1' } }, signal: controller.signal },
+    { concurrency: 1 },
+  )
+  for (let i = 0; i < 200 && started.length === 0; i++) await new Promise((resolve) => setTimeout(resolve, 5))
+  assert.deepEqual(started, ['one'])
+  release({ ok: true, text: 'one done' })
+  const results = await batch
+  assert.deepEqual(started, ['one'])
+  assert.equal(results.length, 3)
+  assert.equal(results[0]!.ok, true)
+  assert.equal(results[0]!.task?.status, 'done')
+  assert.deepEqual(results.slice(1).map((r) => r.skipped), [true, true])
+  assert.match(results[1]!.error ?? '', /cancelled before start/i)
+  const state = (await guardian.status(root))!
+  assert.deepEqual(state.tasks.map((t) => t.title), ['one'])
+  assert.equal(state.tasks[0]!.status, 'done')
+  assert.deepEqual(state.requirements.map((r) => r.status), ['in-progress', 'open', 'open'])
+})
+
+test('launchTasks refuses to start any task when the signal is already aborted', async () => {
+  const { guardian, root } = await makeGuardian('1. A\n2. B')
+  const controller = new AbortController()
+  controller.abort()
+  const started: string[] = []
+  const runner: TaskRunner = {
+    async run(t) {
+      started.push(t.title)
+      return { childId: 'unexpected', result: Promise.resolve({ ok: true, text: 'unexpected' }) }
+    },
+    async audit() { throw new Error('unused') },
+  }
+  const inputs = ['one', 'two'].map((title, index) => ({
+    title, description: 'd', requirementIds: [`R0${index + 1}`],
+  }))
+  const results = await launchTasks(
+    guardian, runner, root, inputs,
+    { agent: { session: { id: 's1' } }, signal: controller.signal },
+  )
+  assert.deepEqual(started, [])
+  assert.deepEqual(results.map((r) => r.skipped), [true, true])
+  const state = (await guardian.status(root))!
+  assert.equal(state.tasks.length, 0)
+  assert.deepEqual(state.requirements.map((r) => r.status), ['open', 'open'])
 })

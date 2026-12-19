@@ -6,19 +6,50 @@ import { findProjectRoot } from './store.js'
 import { GuardianError, REQUIREMENT_STATUSES, type AttemptRecord, type GuardianState, type RequirementStatus } from './types.js'
 import { validateNote, validateTaskFields } from './validation.js'
 
-export function formatStatus(state: GuardianState): string {
+export type StatusDetail = 'compact' | 'full'
+
+function clip(value: string, limit: number): string {
+  const flat = value.replace(/\s+/g, ' ').trim()
+  return flat.length > limit ? `${flat.slice(0, Math.max(0, limit - 1))}…` : flat
+}
+
+export function formatStatus(state: GuardianState, detail: StatusDetail = 'full'): string {
   const done = state.requirements.filter((r) => r.status === 'done').length
   const active = state.tasks.filter((t) => t.status === 'running')
   const lines = [`Progress: ${done} of ${state.requirements.length} requirements done.`, '']
-  for (const r of state.requirements) lines.push(`${r.id} [${r.status}] ${r.text}${r.note ? ` (note: ${r.note})` : ''}`)
+  if (detail === 'full') {
+    for (const r of state.requirements) lines.push(`${r.id} [${r.status}] ${r.text}${r.note ? ` (note: ${r.note})` : ''}`)
+  } else {
+    for (const r of state.requirements) {
+      lines.push(`${r.id} [${r.status}] ${clip(r.text, 160)}${r.note ? ` (note: ${clip(r.note, 80)})` : ''}`)
+    }
+  }
   lines.push('', active.length ? 'Active tasks:' : 'No active tasks.')
-  for (const t of active) lines.push(`${t.id} ${t.title} -> ${t.requirementIds.join(', ')}`)
+  for (const t of active) lines.push(`${t.id} ${detail === 'full' ? t.title : clip(t.title, 120)} -> ${t.requirementIds.join(', ')}`)
   const others = state.tasks.filter((t) => t.status !== 'running')
   if (others.length) {
-    lines.push('', 'Other tasks:')
-    for (const t of others) lines.push(`${t.id} [${t.status}] ${t.title}${t.error ? ` — ${t.error}` : ''}`)
+    if (detail === 'full') {
+      lines.push('', 'Other tasks:')
+      for (const t of others) lines.push(`${t.id} [${t.status}] ${t.title}${t.error ? ` — ${t.error}` : ''}`)
+    } else {
+      const counts = new Map<string, number>()
+      for (const t of others) counts.set(t.status, (counts.get(t.status) ?? 0) + 1)
+      const summary = [...counts.entries()].map(([status, count]) => `${status}: ${count}`).join(', ')
+      lines.push('', `Other tasks: ${others.length} (${summary})`)
+      const failed = others.filter((t) => t.status === 'failed')
+      for (const t of failed.slice(0, 10)) {
+        lines.push(`${t.id} [failed] ${clip(t.title, 120)}${t.error ? ` — ${clip(t.error, 200)}` : ''}`)
+      }
+      if (failed.length > 10) lines.push(`… and ${failed.length - 10} more failed task(s); use detail:"full".`)
+    }
   }
-  if (state.acceptance) lines.push('', `Last blind acceptance (${state.acceptance.at}):`, state.acceptance.report)
+  if (state.acceptance) {
+    lines.push(
+      '',
+      `Last blind acceptance (${state.acceptance.at}):`,
+      detail === 'full' ? state.acceptance.report : clip(state.acceptance.report, 300),
+    )
+  }
   return lines.join('\n')
 }
 
@@ -46,10 +77,17 @@ function formatAttempts(label: string, attempts: AttemptRecord[] | undefined): s
  * journal and advisory budget counters. Budgets never block work and token
  * usage is reported as unknown because DSH does not expose exact usage.
  */
-export function formatStatusReport(state: GuardianState, budget?: BudgetOptions): string {
+export function formatStatusReport(state: GuardianState, budget?: BudgetOptions, detail: StatusDetail = 'compact'): string {
   const lines = ['', 'Attempt journal (advisory, sanitized):']
-  for (const task of state.tasks) lines.push(...formatAttempts(`${task.id} [${task.status}] ${task.title}`, task.attempts))
-  if (state.acceptance) lines.push(...formatAttempts(`Last blind acceptance (${state.acceptance.at})`, state.acceptance.attempts))
+  if (detail === 'full') {
+    for (const task of state.tasks) lines.push(...formatAttempts(`${task.id} [${task.status}] ${task.title}`, task.attempts))
+    if (state.acceptance) lines.push(...formatAttempts(`Last blind acceptance (${state.acceptance.at})`, state.acceptance.attempts))
+  } else {
+    const taskAttempts = state.tasks.reduce((sum, task) => sum + (task.attempts?.length ?? 0), 0)
+    const acceptanceAttempts = state.acceptance?.attempts?.length ?? 0
+    if (taskAttempts + acceptanceAttempts === 0) lines.push('  no attempt records.')
+    else lines.push(`  compact view: ${taskAttempts} task attempt(s), ${acceptanceAttempts} acceptance attempt(s); pass detail:"full" to print each record.`)
+  }
   lines.push('', 'Budget (advisory only — never blocks tasks or acceptance):')
   if (!budget) {
     lines.push('  not configured.')
@@ -63,7 +101,7 @@ export function formatStatusReport(state: GuardianState, budget?: BudgetOptions)
       `  tokens: unknown (DSH does not expose exact token usage)${budget.maxTokens !== undefined ? `; advisory maxTokens=${budget.maxTokens} (not a hard limit)` : '; advisory maxTokens not set'}`,
     )
   }
-  return `${formatStatus(state)}${lines.join('\n')}`
+  return `${formatStatus(state, detail)}${lines.join('\n')}`
 }
 
 /**
@@ -207,9 +245,9 @@ export function registerTools(
     if (!s) throw new GuardianError('INVALID_ARGUMENT', `Parameter "${name}" must not be empty.`)
     return s
   }
-  const statusOrHint = async (root: string) => {
+  const statusOrHint = async (root: string, detail: StatusDetail = 'compact') => {
     const s = await guardian.status(root)
-    return s ? formatStatusReport(s, budget) : 'No manifest yet. Call guardian_init with the requirements text.'
+    return s ? formatStatusReport(s, budget, detail) : 'No manifest yet. Call guardian_init with the requirements text.'
   }
 
   const taskProperties = {
@@ -233,7 +271,7 @@ export function registerTools(
       { text: text('The requirements, verbatim as the user gave them.'), replace: { type: 'boolean', description: 'Replace an existing manifest (it is archived first).' } }, ['text'],
       async (a, _e, root) => {
         const s = await guardian.init(root, need(a.text, 'text'), { replace: a.replace === true })
-        return `Manifest created with ${s.requirements.length} requirements.\n\n${formatStatus(s)}`
+        return `Manifest created with ${s.requirements.length} requirements.\n\n${formatStatus(s, 'compact')}`
       }),
     tool('guardian_add_requirement', 'Append new requirement(s) with the next numbers (status open). Existing requirements, statuses and tasks are untouched.',
       { text: text('New requirement(s) as a list or free text.') }, ['text'],
@@ -241,7 +279,14 @@ export function registerTools(
         const added = await guardian.addRequirements(root, need(a.text, 'text'))
         return `Added: ${added.map((r) => `${r.id} ${r.text}`).join('; ')}`
       }),
-    tool('guardian_status', 'Show the manifest: progress, every requirement with its status, active tasks.', {}, [], (_a, _e, root) => statusOrHint(root)),
+    tool('guardian_status', 'Show the manifest: progress, requirement statuses, active/other tasks, the advisory attempt journal and budget. Compact by default to save tokens; pass detail: "full" for complete requirement texts, task errors/summaries, the acceptance report and every attempt record.',
+      { detail: { type: 'string', enum: ['compact', 'full'], description: 'Output detail. Compact (default) trims long texts and summarizes attempts; full prints everything.' } }, [],
+      async (a, _e, root) => {
+        const detail = a.detail ?? 'compact'
+        if (detail !== 'compact' && detail !== 'full')
+          throw new GuardianError('INVALID_ARGUMENT', 'Parameter "detail" must be "compact" or "full".')
+        return statusOrHint(root, detail)
+      }),
     tool('guardian_add_task', 'Create a task bound to one or more open/in-progress requirement IDs and run it in an isolated subagent that sees only the task description, those requirements and the task\'s declared artifacts and acceptance criteria. Duplicate IDs, unknown IDs and requirements already done or cancelled are rejected. When the task finishes, a deterministic evidence gate checks that every declared artifact exists inside the project root as a regular, readable, non-empty file outside .dsh; if the check fails the task becomes failed with the failures listed in its error and evidence, not done. You are notified when it finishes; then mark requirements done yourself with guardian_update_requirement.',
       taskProperties, ['title', 'description', 'requirementIds'],
       async (a, exec, root) => {
@@ -291,6 +336,7 @@ export function registerTools(
             const detail = t.error ? ` — ${shorten(redactSecrets(t.error), 600)}` : t.summary ? ` — ${shorten(redactSecrets(t.summary), 600)}` : ''
             return `${t.id} [${t.status}] ${t.title} -> ${t.requirementIds.join(', ')}${detail}`
           }
+          if (r.skipped) return `Task ${r.index + 1} not started: ${shorten(redactSecrets(r.error ?? 'cancelled'), 600)}`
           return `Task ${r.index + 1} failed to start: ${shorten(redactSecrets(r.error ?? 'unknown error'), 600)}`
         })
         return `Batch finished (${results.length} task(s)):\n${lines.join('\n')}`

@@ -342,19 +342,28 @@ test('guardian_status shows the attempt journal and advisory budget without muta
   await call('guardian_add_task', { title: 'one', description: 'd', requirementIds: ['R01'] })
   await new Promise((resolve) => setTimeout(resolve, 60))
   const before = JSON.parse(await readFile(join(root, '.dsh', 'guardian-state.json'), 'utf8')) as any
-  const status = String(await call('guardian_status', {}))
+  const compact = String(await call('guardian_status', {}))
+  const full = String(await call('guardian_status', { detail: 'full' }))
   const after = JSON.parse(await readFile(join(root, '.dsh', 'guardian-state.json'), 'utf8')) as any
   assert.deepEqual(after, before)
   assert.equal(before.tasks[0].status, 'done')
   assert.equal(before.requirements[0].status, 'in-progress')
-  assert.match(status, /Progress: 0 of 1 requirements done\./)
-  assert.match(status, /Attempt journal \(advisory, sanitized\):/)
-  assert.match(status, /T01 \[done\] one \(1 attempt\(s\)\):/)
-  assert.match(status, /role=task .*classification=ok fallback=false/)
-  assert.match(status, /provider=p model=m1 reasoningEffort=high maxTokens=256/)
-  assert.match(status, /Budget \(advisory only — never blocks tasks or acceptance\):/)
-  assert.match(status, /requests: 1 recorded attempt\(s\); advisory maxRequests=3 \(not a hard limit\)/)
-  assert.match(status, /tokens: unknown \(DSH does not expose exact token usage\); advisory maxTokens=500 \(not a hard limit\)/)
+  assert.match(compact, /Progress: 0 of 1 requirements done\./)
+  assert.match(compact, /R01 \[in-progress\] A/)
+  assert.match(compact, /Attempt journal \(advisory, sanitized\):/)
+  assert.match(compact, /compact view: 1 task attempt\(s\), 0 acceptance attempt\(s\); pass detail:"full" to print each record\./)
+  assert.doesNotMatch(compact, /role=task|provider=p model=m1|T01 \[done\] one \(1 attempt\(s\)\):/)
+  assert.match(compact, /Budget \(advisory only — never blocks tasks or acceptance\):/)
+  assert.match(compact, /requests: 1 recorded attempt\(s\); advisory maxRequests=3 \(not a hard limit\)/)
+  assert.match(compact, /tokens: unknown \(DSH does not expose exact token usage\); advisory maxTokens=500 \(not a hard limit\)/)
+  assert.match(full, /Progress: 0 of 1 requirements done\./)
+  assert.match(full, /Attempt journal \(advisory, sanitized\):/)
+  assert.match(full, /T01 \[done\] one \(1 attempt\(s\)\):/)
+  assert.match(full, /role=task .*classification=ok fallback=false/)
+  assert.match(full, /provider=p model=m1 reasoningEffort=high maxTokens=256/)
+  assert.match(full, /Budget \(advisory only — never blocks tasks or acceptance\):/)
+  assert.match(full, /requests: 1 recorded attempt\(s\); advisory maxRequests=3 \(not a hard limit\)/)
+  assert.match(full, /tokens: unknown \(DSH does not expose exact token usage\); advisory maxTokens=500 \(not a hard limit\)/)
 
   await assert.rejects(
     call('guardian_add_task', { title: 't', description: 'd', requirementIds: ['R01'], attempts: [] }),
@@ -366,6 +375,10 @@ test('guardian_status shows the attempt journal and advisory budget without muta
   )
   await assert.rejects(
     call('guardian_status', { attempts: [] }),
+    { code: 'INVALID_ARGUMENT' },
+  )
+  await assert.rejects(
+    call('guardian_status', { detail: 'verbose' }),
     { code: 'INVALID_ARGUMENT' },
   )
   const unchanged = JSON.parse(await readFile(join(root, '.dsh', 'guardian-state.json'), 'utf8')) as any
@@ -396,13 +409,18 @@ test('guardian_status and logs never contain provider secrets from a failed laun
   const call = (name: string, args: unknown) => tools.find((t) => t.name === name)!.execute(args as never, exec)
   await call('guardian_init', { text: '1. A' })
   await assert.rejects(call('guardian_add_task', { title: 'one', description: 'd', requirementIds: ['R01'] }))
-  const status = String(await call('guardian_status', {}))
+  const compact = String(await call('guardian_status', {}))
+  const status = String(await call('guardian_status', { detail: 'full' }))
   const raw = await readFile(join(root, '.dsh', 'guardian-state.json'), 'utf8')
   for (const secret of ['SECRET-TOOL-TOKEN', 'TOPSECRET']) {
+    assert.equal(compact.includes(secret), false, `compact status leaked ${secret}`)
     assert.equal(status.includes(secret), false, `status leaked ${secret}`)
     assert.equal(raw.includes(secret), false, `state leaked ${secret}`)
     assert.equal(logs.join('\n').includes(secret), false, `logs leaked ${secret}`)
   }
+  assert.match(compact, /Attempt journal \(advisory, sanitized\):/)
+  assert.match(compact, /compact view: 2 task attempt\(s\), 0 acceptance attempt\(s\)/)
+  assert.doesNotMatch(compact, /SECRET-TOOL-TOKEN|TOPSECRET/)
   assert.match(status, /T01 \[failed\] one \(2 attempt\(s\)\):/)
   assert.match(status, /classification=transient fallback=false/)
   assert.match(status, /classification=transient fallback=true/)

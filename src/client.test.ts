@@ -8,7 +8,9 @@ test('client passes sessionId from the slot props into the panel', async () => {
   let plugin: any
   const calls: Array<{ url: string; init: any }> = []
   const react = {
-    createElement(type: unknown, props: unknown) { return { type, props } },
+    createElement(type: unknown, props: any, ...children: any[]) {
+      return { type, props: { ...(props || {}), children: children.length <= 1 ? children[0] : children } }
+    },
   }
   const cloud = {
     window: { __ModuleLoader__: { load(definition: unknown) { plugin = definition } } },
@@ -26,20 +28,32 @@ test('client passes sessionId from the slot props into the panel', async () => {
     throw new Error(`unexpected module: ${name}`)
   })
   let render: ((props: Record<string, unknown>) => any) | undefined
+  let titleRender: ((props: Record<string, unknown>) => any) | undefined
+  let tabDefinition: any
   const ctx = {
     inject(_names: string[], callback: (injected: { get(name: string): { register(definition: unknown): () => void } }) => unknown) {
-      callback({ get: () => ({ register: () => () => {} }) })
+      callback({ get: () => ({ register(definition: unknown) { tabDefinition = definition; return () => {} } }) })
     },
     slots: {
       inject(_name: string, callback: () => unknown) { callback() },
-      register(_spec: unknown, renderer: (props: Record<string, unknown>) => any) {
-        render = renderer
+      register(spec: { name: string }, renderer: (props: Record<string, unknown>) => any) {
+        if (spec.name === 'sidebar.right.pane.tab') render = renderer
+        if (spec.name === 'sidebar.right.pane.tab.title') titleRender = renderer
         return () => {}
       },
     },
   }
   mod.apply(ctx)
   assert.ok(render)
+  assert.ok(titleRender)
+  assert.equal(typeof tabDefinition.guide[0].icon, 'function')
+  const guideIcon = tabDefinition.guide[0].icon({ size: 16 })
+  assert.equal(guideIcon.type, 'svg')
+  assert.equal(guideIcon.props.width, 16)
+  const title = titleRender!({})
+  assert.equal(title.type, 'span')
+  assert.equal(title.props.children[0].type, tabDefinition.guide[0].icon)
+  assert.equal(title.props.children[1].props.children, 'Schopfloor')
   const element = render!({
     sessionId: 'sess-42',
     useTabInfo: () => { throw new Error('the client must not read sessionId from tabInfo.tab') },
@@ -163,7 +177,10 @@ test('client start button works after requirements are rendered', async () => {
     },
     slots: {
       inject(_name: string, callback: () => unknown) { callback() },
-      register(_spec: unknown, renderer: (props: Record<string, unknown>) => any) { renderSlot = renderer; return () => {} },
+      register(spec: { name: string }, renderer: (props: Record<string, unknown>) => any) {
+        if (spec.name === 'sidebar.right.pane.tab') renderSlot = renderer
+        return () => {}
+      },
     },
     sessions: {
       binding(id: string) {
@@ -291,4 +308,159 @@ test('client exposes explicit blind-acceptance and cancel controls', async () =>
   assert.match(source, /t\.cancelRequirement/)
   assert.match(source, /t\.confirmCancel/)
   assert.match(source, /setCancelling\(r\.id\)/)
+})
+
+test('client exposes the header quick-open action, shared SSE and tab auto-restore', async () => {
+  const source = await readFile(new URL('../client.js', import.meta.url), 'utf8')
+  assert.match(source, /conversation\.session\.header\.actions/)
+  assert.match(source, /schopfloor-quick-open/)
+  assert.match(source, /openTabIn\(sessionId, 'schopfloor'\)/)
+  assert.match(source, /tabsIn\(/)
+  assert.match(source, /autoOpened/)
+  assert.match(source, /subscribeChannel\(session, setSnap\)/)
+  assert.match(source, /subscribeChannel\(sessionId, setSnap\)/)
+  assert.match(source, /width > 768px/)
+  assert.match(source, /quickOpen/)
+  assert.match(source, /working/)
+  assert.match(source, /inject:\s*\['slots', 'sessions'\]/)
+})
+
+test('client header action opens the tab once, shares one SSE stream and shows activity', async () => {
+  const source = await readFile(new URL('../client.js', import.meta.url), 'utf8')
+  let plugin: any
+  let lastSource: any
+  let sourceCount = 0
+  let instance: any
+  class FakeEventSource {
+    onmessage: ((event: { data: string }) => void) | undefined
+    constructor(public url: string) { sourceCount += 1; lastSource = this }
+    close() {}
+  }
+  const React = {
+    createElement(type: unknown, props: any, ...children: any[]) {
+      return { type, props: { ...(props || {}), children: children.length <= 1 ? children[0] : children } }
+    },
+    useState(init: unknown) { return instance.useState(init) },
+    useReducer(reducer: (value: any, action: any) => any, init: unknown) { return instance.useReducer(reducer, init) },
+    useEffect(effect: () => unknown, deps: unknown[]) { instance.useEffect(effect, deps) },
+  }
+  const cloud = {
+    window: {
+      __ModuleLoader__: { load(definition: unknown) { plugin = definition } },
+      matchMedia: () => ({ matches: true }),
+    },
+    navigator: { language: 'en' },
+    EventSource: FakeEventSource,
+  }
+  runInNewContext(source, cloud)
+  const mod = plugin.factory((name: string) => {
+    if (name === 'react') return React
+    throw new Error(`unexpected module: ${name}`)
+  })
+  let panelRender: ((props: Record<string, unknown>) => any) | undefined
+  let headerRender: ((props: Record<string, unknown>) => any) | undefined
+  const opened: Array<[string, string]> = []
+  const focused: string[] = []
+  const tabs: Array<{ id: string; kind: string; session: string }> = []
+  const sidebarRight = {
+    tabsIn(id: string) { return tabs.filter((tab) => tab.session === id) },
+    openTabIn(id: string, kind: string) { opened.push([id, kind]); tabs.push({ id: 'tab-1', kind, session: id }) },
+    focus(id: string) { focused.push(id) },
+  }
+  const ctx = {
+    inject(names: string[], callback: (injected: { get(name: string): unknown }) => unknown) {
+      const get = (name: string) => (name === 'sidebarRight' ? sidebarRight : { register: () => () => {} })
+      callback({ get })
+    },
+    slots: {
+      inject(_name: string, callback: () => unknown) { callback() },
+      register(spec: { name: string }, renderer: (props: Record<string, unknown>) => any) {
+        if (spec.name === 'sidebar.right.pane.tab') panelRender = renderer
+        if (spec.name === 'conversation.session.header.actions') headerRender = renderer
+        return () => {}
+      },
+    },
+    sessions: { binding: () => undefined },
+  }
+  mod.apply(ctx)
+  assert.ok(panelRender)
+  assert.ok(headerRender)
+
+  const mount = (root: any) => {
+    let stateIndex = 0
+    let depIndex = 0
+    const states: any[] = []
+    const reducers: any[] = []
+    const deps: any[] = []
+    let effects: Array<{ fn: () => unknown; deps: unknown[] }> = []
+    let tree: any
+    const api = {
+      useState(init: unknown) {
+        const i = stateIndex++
+        if (!(i in states)) states[i] = init
+        return [states[i], (value: any) => {
+          states[i] = typeof value === 'function' ? value(states[i]) : value
+          render()
+        }]
+      },
+      useReducer(reducer: (value: any, action: any) => any, init: unknown) {
+        const i = stateIndex++
+        if (!(i in reducers)) reducers[i] = init
+        return [reducers[i], (action: any) => {
+          reducers[i] = reducer(reducers[i], action)
+          render()
+        }]
+      },
+      useEffect(fn: () => unknown, watch: unknown[]) { effects.push({ fn, deps: watch }) },
+    }
+    const render = () => {
+      stateIndex = 0
+      effects = []
+      instance = api
+      tree = root.type(root.props)
+      depIndex = 0
+      for (const effect of effects) {
+        const i = depIndex++
+        const previous = deps[i]
+        const changed = !previous || previous.deps.length !== effect.deps.length
+          || previous.deps.some((value: unknown, index: number) => !Object.is(value, effect.deps[index]))
+        if (changed) {
+          if (previous && typeof previous.cleanup === 'function') previous.cleanup()
+          deps[i] = { deps: effect.deps, cleanup: effect.fn() }
+        }
+      }
+      return tree
+    }
+    return { render, tree: () => tree }
+  }
+
+  const headerRuntime = mount({ type: headerRender, props: { sessionId: 'sess-42' } })
+  headerRuntime.render()
+  assert.deepEqual(opened, [['sess-42', 'schopfloor']])
+  assert.equal(sourceCount, 1)
+  let view = headerRuntime.tree()
+  assert.equal(view.type, 'button')
+  assert.equal(view.props.title, 'Open Schopfloor')
+  assert.equal(view.props.children[1].props.children, 'Schopfloor')
+  assert.equal(view.props.children[2], null)
+
+  const panelRuntime = mount(panelRender!({ sessionId: 'sess-42' }))
+  panelRuntime.render()
+  assert.equal(sourceCount, 1)
+  lastSource.onmessage!({
+    data: JSON.stringify({
+      ok: true,
+      value: { root: 'C:/repo', state: {
+        requirements: [{ id: 'R01', text: 'One requirement', status: 'in-progress' }],
+        tasks: [],
+        acceptance: null,
+      } },
+    }),
+  })
+  view = headerRuntime.tree()
+  assert.equal(view.props.title, 'Schopfloor is working')
+  assert.equal(view.props.children[2].type, 'span')
+  view.props.onClick()
+  assert.deepEqual(focused, ['tab-1'])
+  assert.deepEqual(opened, [['sess-42', 'schopfloor']])
 })
