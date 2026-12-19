@@ -35,6 +35,7 @@ Not verified live (covered by unit tests and mocks unless noted):
 - End-to-end invocation of the bundled `schopfloor` Skill from the agent's skill list.
 - SSE updates in the renamed **Schopfloor** tab after the DSH Desktop restart (only opening the empty tab was checked).
 - The sidebar **Parse requirements**, **+ Add requirement**, **Confirm done**, **Cancel** and **Blind acceptance** actions, and the **Start Schopfloor** button in the non-empty header (covered by HTTP handler tests and client tests only).
+- The chat-header **Schopfloor** quick-open button, its active-work status dot, automatic reopening of the sidebar tab after a DSH Desktop restart, and the shared SSE connection between the header and the tab (covered by client tests only; they need an updated installed Desktop copy and a DSH Desktop restart).
 
 ## Installation
 
@@ -69,7 +70,7 @@ Describe your requirements to the agent. The Skill makes it call the tools below
 |---|---|---|
 | `guardian_init` | `text`, `replace?` | `guardian_init({ text: "1. Login page\n2. Export to CSV" })` creates R01, R02. An existing manifest is refused unless `replace: true` (it is archived to `.dsh/guardian-archive/`). |
 | `guardian_add_requirement` | `text` | `guardian_add_requirement({ text: "Dark theme" })` appends R03. |
-| `guardian_status` | none | Shows progress, every requirement with its status and active tasks. |
+| `guardian_status` | `detail?` (`compact` default or `full`) | Shows progress, every requirement with its status, active tasks, the advisory attempt journal and budget counters. Compact mode trims long texts and summarizes the journal; `guardian_status({ detail: "full" })` prints complete texts, task errors/summaries, the acceptance report and every attempt record. |
 | `guardian_add_task` | `title`, `description`, `requirementIds[]`, `artifacts?`, `acceptance?` | `guardian_add_task({ title: "Login", description: "Build the login page in src/login", requirementIds: ["R01"], artifacts: ["src/login.ts"], acceptance: ["Login tests pass"] })` starts an isolated subagent. |
 | `guardian_add_tasks` | `tasks[]` (each with the `guardian_add_task` arguments) | `guardian_add_tasks({ tasks: [{ title: "Login", description: "...", requirementIds: ["R01"] }, { title: "CSV export", description: "...", requirementIds: ["R02"] }] })` starts independent tasks in parallel (bounded by `limits.maxConcurrentTasks`, up to 16 per batch) and waits until every one has a result. |
 | `guardian_update_requirement` | `id`, `status`, `note?` **or** `updates: [{ id, status, note? }]` | `guardian_update_requirement({ id: "R01", status: "done" })` or one atomic batch: `guardian_update_requirement({ updates: [{ id: "R01", status: "done" }, { id: "R02", status: "done", note: "tests pass" }] })`. Statuses: `open`, `in-progress`, `done`, `cancelled`. |
@@ -150,7 +151,7 @@ The optional top-level `budget` block is advisory only. `mode` may only be `advi
       maxTokens: 200000
 ```
 
-`guardian_status` keeps its existing summary and adds the sanitized attempt journal and the advisory budget counters/limits, clearly labelled advisory; it never changes requirement statuses (only `guardian_update_requirement` does). An empty config preserves the previous behavior and task/acceptance output when no route is configured.
+`guardian_status` keeps its existing summary and adds the sanitized attempt journal and the advisory budget counters/limits, clearly labelled advisory; it never changes requirement statuses (only `guardian_update_requirement` does). Compact mode is the default: it clips long requirement/task texts (160/120 characters), summarizes non-running tasks by status and replaces the journal with attempt counts. `guardian_status({ detail: "full" })` prints complete texts, every task error/summary and each attempt record. An empty config preserves the previous behavior and task/acceptance output when no route is configured.
 
 ### Task subagent limits
 
@@ -262,6 +263,8 @@ R02 [open] Export the user list to CSV from /settings.
 No active tasks.
 ```
 
+The initial output is compact: requirement texts longer than 160 characters are clipped. Use `guardian_status({ detail: "full" })` when complete text is needed.
+
 The manifest is stored in `.dsh/guardian-state.json` at the project root — the nearest ancestor directory with `.git`, or the session working directory when no ancestor has one. It survives restarts; there is one manifest per project root. Requirements are numbered `R01`, `R02`, ... and each starts as `open`. The parser accepts a numbered list or free text; empty input and duplicate requirement texts are rejected.
 
 An existing manifest is never overwritten silently. Without `replace`, `guardian_init` fails with:
@@ -343,11 +346,11 @@ T01 [done] Login page -> R01 — ...
 T02 [done] CSV export -> R02 — ...
 ```
 
-Every task in a batch has the same evidence gate, fallback and attempt-journal behavior as a single task. Requirements move to `in-progress` when their task starts but are never marked `done` automatically. Do not batch tasks that may edit the same files or depend on each other: they share one workspace, so use separate sequential `guardian_add_task` calls for those. Without an explicit `limits.maxConcurrentTasks` the default batch concurrency is `4`.
+Every task in a batch has the same evidence gate, fallback and attempt-journal behavior as a single task. Requirements move to `in-progress` when their task starts but are never marked `done` automatically. If the tool call is aborted, tasks that have not started yet are skipped with `Task N not started: ...`; already-started subagents are awaited and their results recorded, and no new tasks from the cancelled call are launched. Do not batch tasks that may edit the same files or depend on each other: they share one workspace, so use separate sequential `guardian_add_task` calls for those. Without an explicit `limits.maxConcurrentTasks` the default batch concurrency is `4`.
 
 ### 4. Check status and update a requirement
 
-`guardian_status` reads the manifest and shows requirements, tasks, the attempt journal and advisory budget counters without changing anything:
+`guardian_status` reads the manifest and shows requirements, tasks, the attempt journal and advisory budget counters without changing anything. It returns a compact summary by default to save context tokens; pass `detail: "full"` when you need complete texts and every attempt record:
 
 ```js
 guardian_status({})
@@ -364,18 +367,17 @@ R03 [open] Show a dark theme toggle in settings.
 
 No active tasks.
 
-Other tasks:
+Other tasks: 1 (done: 1)
 T01 [done] Login page
 
 Attempt journal (advisory, sanitized):
-T01 [done] Login page (1 attempt(s)):
-  #1 role=task at=2026-12-17T10:00:00.000Z classification=ok fallback=false
+  compact view: 1 task attempt(s), 0 acceptance attempt(s); pass detail:"full" to print each record.
 
 Budget (advisory only — never blocks tasks or acceptance):
   not configured.
 ```
 
-IDs, timestamps and attempt details vary. With a configured route, the journal line also shows `provider=`, `model=`, `reasoningEffort=` and `maxTokens=` (and `slot=`); configured advisory budgets are shown with `maxRequests`/`maxTokens` and token usage as `unknown`. A failed task appears under `Other tasks` with its error.
+IDs, timestamps and attempt details vary. With `detail: "full"`, the journal prints one line per attempt and a configured route also shows `provider=`, `model=`, `reasoningEffort=` and `maxTokens=` (and `slot=`); configured advisory budgets are shown with `maxRequests`/`maxTokens` and token usage as `unknown`. A failed task appears under `Other tasks` (up to 10 failed tasks with errors in compact mode); use `detail: "full"` for every failure.
 
 Only `guardian_update_requirement` changes a requirement status. After you inspect the task result and verify the work yourself, mark it done:
 
@@ -471,6 +473,8 @@ The result is stored in the acceptance record's `evidence` field when any task d
 In the DSH Web UI or DSH Desktop, open the right sidebar and choose **Schopfloor**. The tab offers **Compact** and **Detailed** views: progress as `done/total`, each requirement with an icon and text status and an expandable verbatim quote, active tasks with requirement IDs and elapsed time, failed and interrupted tasks with their error/summary, and the last acceptance report with deterministic evidence and reviewer verdict side by side. It also offers explicit user actions: paste requirements and press **Parse requirements** in the empty state, **+ Add requirement** in the header, **Confirm done** with a second in-tab confirmation on a requirement row, **Cancel** with an in-tab confirmation, and **Blind acceptance** in the header for the live session. It is bound to the current DSH session and resolves that session's project through DSH; after a DSH restart it finds the project without a new `guardian_*` call. If DSH cannot resolve the session, the plugin falls back to the session→project mapping learned from earlier `guardian_*` calls in that session; an explicit session never falls back to another project.
 
 The empty state offers a **Start Schopfloor** button, and the same button stays in the panel header after requirements appear. It sends `/schopfloor` into the current DSH chat through the session's `prompt` API, so the Skill starts without typing the command; if the session is not attached or the prompt is rejected, the tab shows an inline error and leaves the state unchanged. The Start button itself adds no HTTP mutation; the manifest actions below use dedicated POST routes.
+
+For quicker access, the chat header also has a compact **Schopfloor** button registered in the `conversation.session.header.actions` slot. It opens or focuses the sidebar tab and shows a small activity dot while any task is running or any requirement is in progress (the tooltip then changes to "Schopfloor is working"). When a session is shown after a DSH Desktop restart, the tab opens automatically once if the viewport is wider than 768px (with a short retry if the sidebar is still initializing); pressing **+** in the right sidebar remains available as the manual fallback. The header button and the tab share one SSE connection per session, so the activity indicator does not add a second stream.
 
 The tab subscribes to `/guardian/api/events` (SSE) and refreshes after every state change without a browser refresh; it reconnects if the stream drops. The HTTP routes require a valid `Host` and reject `Sec-Fetch-Site: cross-site` or an `Origin` that does not match `Host` (`403`). SSE is limited per session (default 8 streams; further connections get `429` JSON `too-many-connections`). See [HTTP request trust and SSE limits](#http-request-trust-and-sse-limits) for configuration.
 
@@ -595,7 +599,7 @@ The bounded task-dependency DAG (task `blockedBy`/dependencies, graph validation
 - On the legacy DSH 0.2.2-rc.1 nested activation path, `limits.maxTaskDepth` is omitted because that request has no confirmed `maxDepth` field and depth is not enforced there; `limits.taskAgentPreset` still applies, and `limits.taskTools` requires the DSH 0.2.3+ `agentPresets` service (otherwise task launch fails closed).
 - Task start gates check that a task references at least one existing requirement, without duplicate IDs and without `done`/`cancelled` requirements. Tasks that declare `artifacts` also run the deterministic evidence gate on every transition to `done` and during blind acceptance; tasks without declared artifacts get no file check (`src/gates.ts` is the seam for more).
 - One manifest per project root (the nearest ancestor with `.git`, else the working directory).
-- The tab shows compact and detailed views, expandable requirement quotes, status icons with text labels, active tasks with elapsed time, and the blind-acceptance evidence and reviewer verdict side by side. Its empty state has a **Start Schopfloor** button that sends `/schopfloor` into the current chat, and the same button remains in the header once requirements exist. Explicit user actions parse pasted requirements in the empty state, add a requirement from the header, mark a requirement done or cancel it after an in-tab confirmation, and run **Blind acceptance** from the header. The model still changes statuses only through `guardian_update_requirement`; the sidebar actions use the same guarded state service, and Blind acceptance never changes requirement statuses. The Blind acceptance button requires a live agent session (`409` otherwise) and a configured runner (`503` otherwise).
+- The tab shows compact and detailed views, expandable requirement quotes, status icons with text labels, active tasks with elapsed time, and the blind-acceptance evidence and reviewer verdict side by side. Its empty state has a **Start Schopfloor** button that sends `/schopfloor` into the current chat, and the same button remains in the header once requirements exist. A compact **Schopfloor** quick-open button in the chat header (`conversation.session.header.actions`) opens or focuses the tab and shows an activity dot while work is active; on a desktop viewport the tab auto-opens once per session (with a brief retry), and the header and tab share a single SSE connection per session. Explicit user actions parse pasted requirements in the empty state, add a requirement from the header, mark a requirement done or cancel it after an in-tab confirmation, and run **Blind acceptance** from the header. The model still changes statuses only through `guardian_update_requirement`; the sidebar actions use the same guarded state service, and Blind acceptance never changes requirement statuses. The Blind acceptance button requires a live agent session (`409` otherwise) and a configured runner (`503` otherwise).
 - The tab needs DSH to resolve the session's directory (or a prior `guardian_*` call in that session); otherwise it shows "No manifest yet" for that session.
 - The HTTP API (`GET /guardian/api/state`, `GET /guardian/api/events`, and the POST action routes) has no separate authentication and relies on the DSH web server's local trust boundary, with the Host/Origin/Sec-Fetch-Site trust check and the per-session SSE connection limit described above. POST bodies must be JSON objects up to 1 MiB with known fields; other methods get `405`.
 - Live-checked in a headless DSH 0.2.2-rc.1 profile (see `docs/install-check.md`): `guardian_init`, `guardian_blind_accept`, the `schopfloor-auditor` preset and its guard were exercised with a real model, and the auditor's `write`, `pwsh` and `guardian_update_requirement` calls were rejected by the guard. Task subagents were started with a separate task route and the auditor with its own route, proving distinct per-role `agentOptions`. The task run hit an external provider quota after writing its file. The sidebar tab was checked live in DSH Desktop 0.2.3-alpha.4: before the rename (as Guardian) it opened from the right sidebar, showed the empty state, and updated over SSE after `guardian_init` and `guardian_update_requirement`; after the rename, `dsh-schopfloor` 0.1.0 was installed into the desktop profile and, after a DSH Desktop restart, the **Schopfloor** tab opened from the right sidebar with the empty state. The cancel dialog, end-to-end Skill invocation, SSE updates in the renamed tab, and `dsh plugin add` of the `.tgz` remain covered by unit tests and mocks only.

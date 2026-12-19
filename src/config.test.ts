@@ -880,14 +880,14 @@ test('apply passes the advisory budget to guardian_status without blocking task 
   const call = (name: string, args: unknown) => tools.find((t) => t.name === name)!.execute(args as never, exec)
   await call('guardian_init', { text: '1. A' })
   await call('guardian_add_task', { title: 'one', description: 'd', requirementIds: ['R01'] })
-  const status = String(await call('guardian_status', {}))
+  const status = String(await call('guardian_status', { detail: 'full' }))
   assert.match(status, /Budget \(advisory only — never blocks tasks or acceptance\)/)
   assert.match(status, /advisory maxRequests=1 \(not a hard limit\)/)
   assert.match(status, /tokens: unknown \(DSH does not expose exact token usage\)/)
   releases[0]!({ output: [{ type: 'text', text: 'ok' }], stopReason: 'completed' })
   let after = ''
   for (let attempt = 0; attempt < 200; attempt++) {
-    after = String(await call('guardian_status', {}))
+    after = String(await call('guardian_status', { detail: 'full' }))
     if (/T01 \[done\] one \(1 attempt\(s\)\):/.test(after)) break
     await new Promise((resolve) => setTimeout(resolve, 10))
   }
