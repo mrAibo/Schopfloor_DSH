@@ -30,40 +30,50 @@ window.__ModuleLoader__.load({
         progress: (n, m) => `${n}/${m}`, percent: (n) => `${n}%`,
         compact: 'Compact', detailed: 'Detailed', view: 'View',
         reqs: 'Requirements', tasks: 'Tasks', active: 'Active tasks', none: 'No tasks yet',
-        acceptance: 'Blind acceptance', noAcceptance: 'No acceptance report yet',
-        evidence: 'Deterministic evidence', reviewer: 'Reviewer verdict',
-        evidencePass: 'Passed', evidenceFail: 'Failed', evidenceMissing: 'No evidence checks yet',
-        verdictPass: 'No mismatches', verdictFail: 'Mismatches reported', noReview: 'No verdict',
+        acceptance: 'Blind acceptance', noAcceptance: 'Not reviewed yet',
+        evidence: 'File check',
+        evidencePass: 'Passed', evidenceFail: 'Failed',
+        verdictPass: 'Everything matches', verdictFail: 'Mismatches found',
         attempts: (n) => `${n} attempt(s)`,
-        connecting: 'Loading…', emptyTitle: 'No manifest yet',
-        empty: 'Paste a numbered list of requirements below, or into the chat and ask the model to call guardian_init.',
+        connecting: 'Loading…', emptyTitle: 'No requirements yet',
+        empty: 'Paste your requirements as a list, or describe them to the agent in the chat.',
         start: 'Start Schopfloor', starting: 'Starting Schopfloor…',
         startHint: 'Sends /schopfloor to this chat.',
         startError: 'Could not start Schopfloor. Open a chat session and try again.',
         pastePlaceholder: 'Paste a numbered list of requirements (1. …, 2. …)…',
-        parse: 'Parse requirements', parsing: 'Parsing…',
-        parseError: 'Could not parse the requirements.',
+        parse: 'Create list', parsing: 'Creating…',
+        parseError: 'Could not create the list.',
         addRequirement: '+ Add requirement',
         addPlaceholder: 'New requirement(s), e.g. 14. Export the report to Markdown.',
         add: 'Add', adding: 'Adding…',
         addError: 'Could not add the requirement.',
         confirmDone: 'Confirm done',
         confirmDoneQuestion: 'Mark this requirement as done?',
-        confirm: 'Confirm', cancel: 'Cancel',
+        confirm: 'Confirm',
         doneError: 'Could not mark the requirement as done.',
-        blind: 'Blind acceptance', blinding: 'Blind acceptance…',
+        blind: 'Blind acceptance', blinding: 'An independent reviewer is checking the project…',
         blindError: 'Could not run blind acceptance.',
-        cancelRequirement: 'Cancel', cancelQuestion: 'Cancel this requirement?',
-        confirmCancel: 'Confirm cancel', cancelError: 'Could not cancel the requirement.',
+        cancelRequirement: 'Cancel requirement', cancelQuestion: 'Cancel this requirement? It will no longer be checked.',
+        confirmCancel: 'Yes, cancel it', cancelError: 'Could not cancel the requirement.',
+        verdictNone: 'The review did not finish',
+        resume: 'Continue',
+        close: 'Close',
+        notYet: 'Not yet',
+        blindHint: 'A fresh reviewer compares the project with your original requirements.',
+        stopBlind: 'Stop review',
+        keep: 'Keep it',
+        cancelledCount: (n) => `${n} cancelled`,
+        attention: 'needs attention',
+        broken: 'The saved requirements cannot be read',
+        brokenHint: 'Nothing was changed or deleted. Repair or remove the file below; this tab then updates by itself.',
         emptySteps: [
-          'Write requirements as a numbered list (1. …, 2. …).',
-          'The agent creates the manifest and starts independent tasks.',
-          'Track progress here; you can ask the agent for the next step.',
+          'Write each requirement as a list item (1. …, 2. …).',
+          'The agent splits the work into tasks and runs them.',
+          'You follow the progress here and confirm what is done.',
         ],
-        error: 'Cannot load state, retrying…',
+        error: 'No connection to DSH, retrying…',
         open: 'open', 'in-progress': 'in progress', done: 'done', cancelled: 'cancelled',
         running: 'running', failed: 'failed', interrupted: 'interrupted',
-        showDetails: 'Details', hideDetails: 'Hide',
       },
       zh: {
         title: 'Schopfloor', desc: '需求、任务与验收进度',
@@ -71,40 +81,50 @@ window.__ModuleLoader__.load({
         progress: (n, m) => `${n}/${m}`, percent: (n) => `${n}%`,
         compact: '紧凑', detailed: '详细', view: '视图',
         reqs: '需求', tasks: '任务', active: '进行中的任务', none: '暂无任务',
-        acceptance: '盲验收', noAcceptance: '尚未生成验收报告',
-        evidence: '确定性证据', reviewer: '审查结论',
-        evidencePass: '通过', evidenceFail: '失败', evidenceMissing: '尚未执行证据检查',
-        verdictPass: '未发现差异', verdictFail: '发现差异', noReview: '暂无结论',
+        acceptance: '盲验收', noAcceptance: '尚未验收',
+        evidence: '文件检查',
+        evidencePass: '通过', evidenceFail: '失败',
+        verdictPass: '全部符合', verdictFail: '发现差异',
         attempts: (n) => `${n} 次尝试`,
-        connecting: '加载中…', emptyTitle: '尚无需求清单',
-        empty: '在下方或对话中粘贴编号需求列表，并让模型调用 guardian_init。',
+        connecting: '加载中…', emptyTitle: '暂无需求',
+        empty: '以列表形式粘贴需求，或在对话中向代理描述。',
         start: '启动 Schopfloor', starting: '正在启动 Schopfloor…',
         startHint: '在当前对话发送 /schopfloor。',
         startError: '无法启动 Schopfloor，请打开对话后重试。',
         pastePlaceholder: '粘贴编号需求列表（1. …，2. …）…',
-        parse: '解析需求', parsing: '解析中…',
-        parseError: '无法解析需求。',
+        parse: '创建列表', parsing: '创建中…',
+        parseError: '无法创建列表。',
         addRequirement: '+ 添加需求',
         addPlaceholder: '新需求，例如：14. 将报告导出为 Markdown。',
         add: '添加', adding: '添加中…',
         addError: '无法添加需求。',
         confirmDone: '确认完成',
         confirmDoneQuestion: '将此需求标记为已完成？',
-        confirm: '确认', cancel: '取消',
+        confirm: '确认',
         doneError: '无法将需求标记为已完成。',
-        blind: '盲验收', blinding: '盲验收中…',
+        blind: '盲验收', blinding: '独立审查者正在检查项目…',
         blindError: '无法运行盲验收。',
-        cancelRequirement: '取消', cancelQuestion: '取消此需求？',
+        cancelRequirement: '取消需求', cancelQuestion: '取消此需求？之后将不再检查它。',
         confirmCancel: '确认取消', cancelError: '无法取消该需求。',
+        verdictNone: '验收未完成',
+        resume: '继续',
+        close: '关闭',
+        notYet: '尚未',
+        blindHint: '由全新的审查者将项目与原始需求进行对比。',
+        stopBlind: '停止验收',
+        keep: '保留',
+        cancelledCount: (n) => `已取消 ${n} 项`,
+        attention: '需要处理',
+        broken: '无法读取已保存的需求',
+        brokenHint: '没有更改或删除任何内容。请修复或移除下面的文件，此标签页会自动更新。',
         emptySteps: [
-          '用编号列表写需求（1. …，2. …）。',
-          '代理会创建清单并启动独立任务。',
-          '在此查看进度，也可以让代理继续下一步。',
+          '将每条需求写成列表项（1. …，2. …）。',
+          '代理会把工作拆分为任务并执行。',
+          '您在此查看进度并确认已完成的内容。',
         ],
-        error: '无法加载状态，正在重试…',
+        error: '与 DSH 的连接中断，正在重试…',
         open: '待办', 'in-progress': '进行中', done: '已完成', cancelled: '已取消',
         running: '运行中', failed: '失败', interrupted: '已中断',
-        showDetails: '详情', hideDetails: '收起',
       },
       ru: {
         title: 'Schopfloor', desc: 'Требования, задачи и ход приёмки',
@@ -112,40 +132,50 @@ window.__ModuleLoader__.load({
         progress: (n, m) => `${n}/${m}`, percent: (n) => `${n}%`,
         compact: 'Компактно', detailed: 'Подробно', view: 'Вид',
         reqs: 'Требования', tasks: 'Задачи', active: 'Активные задачи', none: 'Задач пока нет',
-        acceptance: 'Слепая приёмка', noAcceptance: 'Отчёт о приёмке ещё не готов',
-        evidence: 'Детерминированная проверка', reviewer: 'Вердикт ревьюера',
-        evidencePass: 'Пройдена', evidenceFail: 'Провалена', evidenceMissing: 'Проверок ещё не было',
-        verdictPass: 'No mismatches', verdictFail: 'Есть расхождения', noReview: 'Нет вердикта',
+        acceptance: 'Слепая приёмка', noAcceptance: 'Приёмки ещё не было',
+        evidence: 'Проверка файлов',
+        evidencePass: 'Пройдена', evidenceFail: 'Не пройдена',
+        verdictPass: 'Всё сошлось', verdictFail: 'Есть расхождения',
         attempts: (n) => `попыток: ${n}`,
-        connecting: 'Загрузка…', emptyTitle: 'Манифеста пока нет',
-        empty: 'Вставьте нумерованный список требований ниже или в чат и попросите модель вызвать guardian_init.',
+        connecting: 'Загрузка…', emptyTitle: 'Требований пока нет',
+        empty: 'Вставьте требования списком или опишите их агенту в чате.',
         start: 'Запустить Schopfloor', starting: 'Запуск Schopfloor…',
         startHint: 'Отправляет /schopfloor в этот чат.',
         startError: 'Не удалось запустить Schopfloor. Откройте чат и попробуйте снова.',
         pastePlaceholder: 'Вставьте нумерованный список требований (1. …, 2. …)…',
-        parse: 'Разобрать требования', parsing: 'Разбор…',
-        parseError: 'Не удалось разобрать требования.',
+        parse: 'Создать список', parsing: 'Создание…',
+        parseError: 'Не удалось создать список.',
         addRequirement: '+ Добавить требование',
         addPlaceholder: 'Новое требование, например: 14. Добавить экспорт отчёта в Markdown.',
         add: 'Добавить', adding: 'Добавление…',
         addError: 'Не удалось добавить требование.',
-        confirmDone: 'Подтвердить готово',
+        confirmDone: 'Отметить готовым',
         confirmDoneQuestion: 'Отметить требование как выполненное?',
-        confirm: 'Подтвердить', cancel: 'Отмена',
+        confirm: 'Подтвердить',
         doneError: 'Не удалось отметить требование как выполненное.',
-        blind: 'Слепая приёмка', blinding: 'Слепая приёмка…',
+        blind: 'Слепая приёмка', blinding: 'Независимый проверяющий изучает проект…',
         blindError: 'Не удалось запустить слепую приёмку.',
-        cancelRequirement: 'Отменить', cancelQuestion: 'Отменить это требование?',
-        confirmCancel: 'Подтвердить отмену', cancelError: 'Не удалось отменить требование.',
+        cancelRequirement: 'Снять требование', cancelQuestion: 'Снять это требование? Его больше не будут проверять.',
+        confirmCancel: 'Да, снять', cancelError: 'Не удалось отменить требование.',
+        verdictNone: 'Проверка не состоялась',
+        resume: 'Продолжить',
+        close: 'Закрыть',
+        notYet: 'Ещё нет',
+        blindHint: 'Новый проверяющий сравнит проект с вашими исходными требованиями.',
+        stopBlind: 'Остановить приёмку',
+        keep: 'Не снимать',
+        cancelledCount: (n) => `снято: ${n}`,
+        attention: 'нужно внимание',
+        broken: 'Не удаётся прочитать сохранённые требования',
+        brokenHint: 'Ничего не изменено и не удалено. Исправьте или уберите файл, указанный ниже, и вкладка обновится сама.',
         emptySteps: [
-          'Напишите требования нумерованным списком (1. …, 2. …).',
-          'Агент создаст манифест и запустит независимые задачи.',
-          'Следите за прогрессом здесь; следующий шаг можно попросить у агента.',
+          'Запишите каждое требование отдельным пунктом (1. …, 2. …).',
+          'Агент разобьёт работу на задачи и выполнит их.',
+          'Здесь виден ход работы, и здесь вы подтверждаете готовое.',
         ],
-        error: 'Не удалось загрузить состояние, повтор…',
-        open: 'открыто', 'in-progress': 'в работе', done: 'готово', cancelled: 'отменено',
+        error: 'Нет связи с DSH, повторяю…',
+        open: 'открыто', 'in-progress': 'в работе', done: 'готово', cancelled: 'снято',
         running: 'выполняется', failed: 'ошибка', interrupted: 'прервано',
-        showDetails: 'Подробнее', hideDetails: 'Свернуть',
       },
     }
 
@@ -156,6 +186,7 @@ window.__ModuleLoader__.load({
       cancelled: 'var(--dsw-alias-state-idle-primary)',
       running: 'var(--dsw-alias-state-business-primary)',
       failed: 'var(--dsw-alias-label-error)',
+      attention: 'var(--dsw-alias-label-error)',
       interrupted: 'var(--dsw-alias-state-idle-primary)',
     }
 
@@ -166,6 +197,7 @@ window.__ModuleLoader__.load({
       cancelled: '–',
       running: '◐',
       failed: '!',
+      attention: '!',
       interrupted: '‖',
     }
 
@@ -196,9 +228,23 @@ window.__ModuleLoader__.load({
       return Number.isFinite(value) ? value : undefined
     }
 
-    function verdictOf(report) {
-      const text = String(report || '').trim()
-      return /^No mismatches[.!]?$/i.test(text) ? 'pass' : 'fail'
+    /** 'pass', 'fail' (mismatches reported) or 'none' (the review itself did not finish). */
+    function verdictOf(acceptance) {
+      const text = String(acceptance.report || '').trim()
+      const attempts = acceptance.attempts || []
+      const last = attempts[attempts.length - 1]
+      if (acceptance.evidence && !acceptance.evidence.ok) return 'fail'
+      if ((last && last.classification !== 'ok') || /^(Acceptance review failed|No output returned)/.test(text)) return 'none'
+      return /^\W*no mismatches(?: (?:were )?found)?\W*$/i.test(text) ? 'pass' : 'fail'
+    }
+
+    /** The failed or interrupted task that leaves an in-progress requirement with nobody working on it. */
+    function stuckTask(requirement, tasks) {
+      if (requirement.status !== 'in-progress') return undefined
+      const own = tasks.filter((x) => x.requirementIds.includes(requirement.id))
+      if (own.some((x) => x.status === 'running')) return undefined
+      const last = own[own.length - 1]
+      return last && last.status !== 'done' ? last : undefined
     }
 
     const channels = new Map()
@@ -214,16 +260,21 @@ window.__ModuleLoader__.load({
       if (channel.started) return
       channel.started = true
       const url = STREAM_PATH + (session ? '?session=' + encodeURIComponent(session) : '')
-      const fail = () => {
-        if (!channel.stopped && !channel.snap.error) emitChannel(channel, { ...channel.snap, error: true, loaded: true })
+      // `problem` is the server's reason (a damaged state file); without it the connection itself failed.
+      const fail = (problem = '') => {
+        if (channel.stopped || (channel.snap.error && channel.snap.problem === problem)) return
+        emitChannel(channel, { ...channel.snap, error: true, problem, loaded: true })
       }
       const receive = (text) => {
         if (channel.stopped) return
         let body
         try { body = JSON.parse(text) } catch { fail(); return }
-        if (!body || body.ok !== true) { fail(); return }
+        if (!body || body.ok !== true) { fail(String((body && body.error && body.error.message) || '')); return }
         const value = body.value || {}
-        emitChannel(channel, { root: value.root == null ? null : value.root, state: value.state || undefined, error: false, loaded: true })
+        emitChannel(channel, {
+          root: value.root == null ? null : value.root, state: value.state || undefined,
+          acceptanceRunning: value.acceptanceRunning === true, error: false, loaded: true,
+        })
       }
       const transport = typeof globalThis !== 'undefined' && globalThis.__DSH_TRANSPORT__
         && typeof globalThis.__DSH_TRANSPORT__.fetch === 'function' ? globalThis.__DSH_TRANSPORT__.fetch.bind(globalThis.__DSH_TRANSPORT__) : undefined
@@ -297,23 +348,17 @@ window.__ModuleLoader__.load({
     }
 
     function Panel(props) {
-      const { locale, session, onStart, onInit, onAddRequirement, onDone, onBlind, onCancel } = props
+      const { locale, session, onStart, onInit, onAddRequirement, onDone, onBlind, onStopBlind, onCancel } = props
       const [snap, setSnap] = React.useState({ root: null, state: undefined, error: false, loaded: false })
       const [mode, setMode] = React.useState('compact')
       const [expanded, setExpanded] = React.useState({})
       const [now, setNow] = React.useState(Date.now())
-      const [starting, setStarting] = React.useState(false)
-      const [startError, setStartError] = React.useState(false)
       const [initText, setInitText] = React.useState('')
-      const [initBusy, setInitBusy] = React.useState(false)
       const [addingOpen, setAddingOpen] = React.useState(false)
       const [addText, setAddText] = React.useState('')
-      const [addBusy, setAddBusy] = React.useState(false)
-      const [confirming, setConfirming] = React.useState(null)
-      const [doneBusy, setDoneBusy] = React.useState(null)
-      const [blindBusy, setBlindBusy] = React.useState(false)
-      const [cancelling, setCancelling] = React.useState(null)
-      const [cancelBusy, setCancelBusy] = React.useState(null)
+      // One question at a time: { id, action: 'done' | 'cancel' }.
+      const [asking, setAsking] = React.useState(null)
+      const [busy, setBusy] = React.useState({})
       const [actionError, setActionError] = React.useState('')
       const [, bump] = React.useReducer((n) => n + 1, 0)
 
@@ -339,353 +384,259 @@ window.__ModuleLoader__.load({
       const t = dict(locale)
       const box = { padding: 12, fontSize: 13, color: 'var(--dsw-alias-label-primary)', overflow: 'auto', height: '100%', boxSizing: 'border-box', lineHeight: 1.4 }
       const muted = { color: 'var(--dsw-alias-label-secondary)' }
-      const errStyle = { ...muted, color: 'var(--dsw-alias-label-error)', marginBottom: 8 }
+      const errStyle = { color: 'var(--dsw-alias-label-error)', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }
       const buttonStyle = {
-        font: 'inherit', fontSize: 11, padding: '2px 8px', borderRadius: 6, cursor: 'pointer',
+        font: 'inherit', fontSize: 12, padding: '3px 8px', borderRadius: 6, cursor: 'pointer',
         border: '1px solid var(--dsw-alias-border-l2)', background: 'transparent', color: 'var(--dsw-alias-label-secondary)',
       }
-      const activeButtonStyle = { ...buttonStyle, color: 'var(--dsw-alias-label-primary)' }
+      // Always the full `border`: React resets the colour when `borderColor` disappears next to the shorthand.
+      const activeButtonStyle = { ...buttonStyle, color: 'var(--dsw-alias-label-primary)', border: '1px solid var(--dsw-alias-label-tertiary)' }
       const primaryButtonStyle = {
         ...buttonStyle, color: 'var(--dsw-alias-state-business-primary)',
-        borderColor: 'var(--dsw-alias-state-business-primary)', fontSize: 12, padding: '5px 10px', fontWeight: 600,
+        border: '1px solid var(--dsw-alias-state-business-primary)', fontWeight: 600,
+      }
+      const plainButtonStyle = {
+        font: 'inherit', color: 'inherit', textAlign: 'left', background: 'transparent', border: 'none',
+        padding: 0, margin: 0, width: '100%', cursor: 'pointer', display: 'flex', gap: 6, alignItems: 'flex-start',
       }
       const sectionStyle = { marginTop: 14, marginBottom: 4, fontWeight: 600 }
       const cardStyle = { border: '1px solid var(--dsw-alias-border-l2)', borderRadius: 8, padding: 8, marginTop: 8 }
+      const captionStyle = { ...muted, fontSize: 11, marginBottom: 3 }
       const inputStyle = {
         font: 'inherit', fontSize: 12, width: '100%', boxSizing: 'border-box', minHeight: 54, padding: '6px 8px',
         borderRadius: 6, border: '1px solid var(--dsw-alias-border-l2)', background: 'transparent',
         color: 'var(--dsw-alias-label-primary)', resize: 'vertical',
       }
       const rowStyle = { display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', marginTop: 6 }
-      const err = snap.error ? h('div', { style: errStyle }, t.error) : null
-      const messageOf = (error, fallback) => {
-        const text = error && error.message ? String(error.message) : ''
-        return text || fallback
-      }
-      const actionErrorNote = actionError
-        ? h('div', { role: 'alert', style: { ...errStyle, marginBottom: 0, fontSize: 11, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' } }, actionError)
-        : null
+      const itemStyle = { padding: '6px 0', borderTop: '1px solid var(--dsw-alias-border-l2)' }
+      const detailStyle = { paddingLeft: 22, marginTop: 4 }
 
-      const parseRequirements = async () => {
-        if (!onInit || initBusy || !initText.trim()) return
-        setInitBusy(true)
+      const button = (key, label, onClick, options = {}) => h('button', {
+        key, type: 'button', disabled: Boolean(options.disabled), title: options.title, onClick,
+        'aria-expanded': options.expanded, 'aria-pressed': options.pressed,
+        style: options.disabled ? { ...(options.style || buttonStyle), opacity: 0.6, cursor: 'default' } : (options.style || buttonStyle),
+      }, label)
+
+      /** Runs one user action: blocks a second click and shows its error; resolves to true on success. */
+      const act = async (key, run, fallback) => {
+        if (busy[key]) return false
+        setBusy((previous) => ({ ...previous, [key]: true }))
         setActionError('')
         try {
-          await onInit(session, initText)
-          setInitText('')
+          await run()
+          return true
         } catch (error) {
-          setActionError(messageOf(error, t.parseError))
+          // Stopping a review also rejects the request that started it; that is not a failure.
+          if (!(error && error.code === 'ACCEPTANCE_STOPPED')) {
+            setActionError(String((error && error.message) || fallback))
+          }
+          return false
         } finally {
-          setInitBusy(false)
+          setBusy((previous) => ({ ...previous, [key]: false }))
         }
+      }
+      const parseRequirements = async () => {
+        if (await act('init', () => onInit(session, initText), t.parseError)) setInitText('')
       }
       const addRequirement = async () => {
-        if (!onAddRequirement || addBusy || !addText.trim()) return
-        setAddBusy(true)
-        setActionError('')
-        try {
-          await onAddRequirement(session, addText)
+        if (await act('add', () => onAddRequirement(session, addText), t.addError)) {
           setAddText('')
           setAddingOpen(false)
-        } catch (error) {
-          setActionError(messageOf(error, t.addError))
-        } finally {
-          setAddBusy(false)
         }
       }
-      const confirmDone = async (id) => {
-        if (!onDone || doneBusy) return
-        setDoneBusy(id)
-        setActionError('')
-        try {
-          await onDone(session, id)
-          setConfirming(null)
-        } catch (error) {
-          setActionError(messageOf(error, t.doneError))
-        } finally {
-          setDoneBusy(null)
-        }
+      const decide = async (id, action) => {
+        const [run, fallback] = action === 'done' ? [onDone, t.doneError] : [onCancel, t.cancelError]
+        if (await act('decide', () => run(session, id), fallback)) setAsking(null)
       }
-      const runBlind = async () => {
-        if (!onBlind || blindBusy) return
-        setBlindBusy(true)
-        setActionError('')
-        try {
-          await onBlind(session)
-        } catch (error) {
-          setActionError(messageOf(error, t.blindError))
-        } finally {
-          setBlindBusy(false)
-        }
-      }
-      const confirmCancel = async (id) => {
-        if (!onCancel || cancelBusy) return
-        setCancelBusy(id)
-        setActionError('')
-        try {
-          await onCancel(session, id)
-          setCancelling(null)
-        } catch (error) {
-          setActionError(messageOf(error, t.cancelError))
-        } finally {
-          setCancelBusy(null)
-        }
-      }
+      const startSkill = () => act('start', async () => {
+        // The reasons are internal; tell the user what to do instead.
+        try { await onStart(session) } catch { throw new Error(t.startError) }
+      }, t.startError)
 
-      const startSkill = async () => {
-        if (!onStart || starting) return
-        setStarting(true)
-        setStartError(false)
-        try {
-          await onStart(session)
-        } catch {
-          setStartError(true)
-        } finally {
-          setStarting(false)
-        }
-      }
-      const startButton = onStart
-        ? h('button', {
-          type: 'button', disabled: starting, onClick: startSkill, title: t.startHint,
-          style: starting ? { ...primaryButtonStyle, opacity: 0.6, cursor: 'default' } : primaryButtonStyle,
-        }, starting ? t.starting : t.start)
-        : null
-      const startErrorNote = startError
-        ? h('div', { role: 'alert', style: { ...errStyle, marginBottom: 0, fontSize: 11 } }, t.startError)
-        : null
-      const blindButton = onBlind
-        ? h('button', {
-          type: 'button', disabled: blindBusy, title: t.blind, onClick: runBlind,
-          style: blindBusy ? { ...buttonStyle, opacity: 0.6, cursor: 'default' } : buttonStyle,
-        }, blindBusy ? t.blinding : t.blind)
-        : null
-      const initForm = onInit && snap.loaded
-        ? h('div', { style: { marginTop: 10 } },
-          h('textarea', {
-            value: initText, placeholder: t.pastePlaceholder, 'aria-label': t.parse,
-            onChange: (event) => setInitText(event.target.value), style: inputStyle,
-          }),
-          h('div', { style: rowStyle },
-            h('button', {
-              type: 'button', disabled: initBusy || !initText.trim(), onClick: parseRequirements,
-              style: initBusy || !initText.trim() ? { ...primaryButtonStyle, opacity: 0.6, cursor: 'default' } : primaryButtonStyle,
-            }, initBusy ? t.parsing : t.parse),
-            actionErrorNote))
+      const errorNote = actionError ? h('div', { role: 'alert', style: { ...errStyle, fontSize: 12, marginTop: 6 } }, actionError) : null
+      const connectionNote = snap.error
+        ? h('div', { role: 'status', style: { marginBottom: 10 } },
+          h('div', { style: { ...errStyle, fontWeight: 600 } }, snap.problem ? t.broken : t.error),
+          snap.problem ? h('div', { style: { ...muted, marginTop: 4 } }, t.brokenHint) : null,
+          snap.problem ? h('div', { style: { ...errStyle, fontFamily: MONO, fontSize: 11, marginTop: 6 } }, snap.problem) : null)
         : null
 
       if (!st) {
-        return h('div', { style: box }, err,
+        // Never offer an empty form while the saved requirements merely cannot be read.
+        if (snap.error || !snap.loaded) return h('div', { style: box }, connectionNote || h('div', { style: muted }, t.connecting))
+        return h('div', { style: box },
           h('div', { style: { fontWeight: 600, fontSize: 14, marginBottom: 6 } }, t.emptyTitle),
-          h('div', { style: muted }, snap.loaded ? t.empty : t.connecting),
-          snap.loaded && startButton
+          h('div', { style: muted }, t.empty),
+          onInit
             ? h('div', { style: { marginTop: 10 } },
-              startButton,
-              h('div', { style: { ...muted, fontSize: 11, marginTop: 4 } }, t.startHint),
-              startErrorNote ? h('div', { style: { marginTop: 4 } }, startErrorNote) : null)
+              h('textarea', {
+                value: initText, placeholder: t.pastePlaceholder, 'aria-label': t.reqs,
+                onChange: (event) => setInitText(event.target.value), style: { ...inputStyle, minHeight: 96 },
+              }),
+              h('div', { style: rowStyle },
+                button('parse', busy.init ? t.parsing : t.parse, parseRequirements, { disabled: busy.init || !initText.trim(), style: primaryButtonStyle }),
+                onStart ? button('start', busy.start ? t.starting : t.start, startSkill, { disabled: busy.start, title: t.startHint }) : null))
             : null,
-          initForm,
-          snap.loaded
-            ? h('ol', { style: { ...muted, marginTop: 8, paddingLeft: 18 } },
-              t.emptySteps.map((step, index) => h('li', { key: index, style: { marginBottom: 3 } }, step)))
-            : null)
+          errorNote,
+          h('ol', { style: { ...muted, marginTop: 12, paddingLeft: 18 } },
+            t.emptySteps.map((step, index) => h('li', { key: index, style: { marginBottom: 3 } }, step))))
       }
 
       const reqs = st.requirements || []
       const tasks = st.tasks || []
       const done = reqs.filter((r) => r.status === 'done').length
-      const pct = reqs.length ? Math.round((done / reqs.length) * 100) : 0
-      const colorOf = (status) => STATUS_COLOR[status] || 'var(--dsw-alias-label-tertiary)'
-      const iconOf = (status) => STATUS_ICON[status] || '•'
-      const running = tasks.filter((x) => x.status === 'running')
-      const toggle = (id) => setExpanded((previous) => ({ ...previous, [id]: !previous[id] }))
+      const cancelled = reqs.filter((r) => r.status === 'cancelled').length
+      const total = reqs.length - cancelled
+      const pct = total ? Math.round((done / total) * 100) : 0
+      const allDone = total > 0 && done === total
+      const reviewing = Boolean(busy.blind || snap.acceptanceRunning)
+      const isOpen = (id) => (id in expanded ? expanded[id] : mode === 'detailed')
+      const toggle = (id) => setExpanded((previous) => ({ ...previous, [id]: !isOpen(id) }))
+      const icon = (status) => h('span', {
+        'aria-hidden': 'true', style: { flex: 'none', width: 16, color: STATUS_COLOR[status], fontWeight: 700 },
+      }, STATUS_ICON[status] || '•')
+      const itemHead = (id, status, open, title, meta) => h('button', {
+        type: 'button', 'aria-expanded': open, onClick: () => toggle(id), style: plainButtonStyle,
+      },
+      icon(status),
+      h('span', { style: { flex: 'none', ...muted, fontVariantNumeric: 'tabular-nums' } }, id),
+      h('span', { style: { flex: 1, minWidth: 0 } },
+        h('span', {
+          style: open
+            ? { display: 'block', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }
+            : { display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' },
+        }, title),
+        h('span', { style: { display: 'block', fontSize: 11, color: STATUS_COLOR[status] } }, meta)),
+      h('span', { 'aria-hidden': 'true', style: { flex: 'none', ...muted } }, open ? '▾' : '▸'))
 
-      const header = h('div', { style: { display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8, marginBottom: 10 } },
-        h('span', { style: { fontWeight: 600, fontSize: 14 } }, t.title),
-        h('div', { style: { display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4, minWidth: 0 } },
-          h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 4, alignItems: 'center', justifyContent: 'flex-end' } },
-            onAddRequirement
-              ? h('button', {
-                type: 'button', 'aria-expanded': addingOpen, title: t.addRequirement,
-                onClick: () => setAddingOpen((open) => !open),
-                style: addingOpen ? activeButtonStyle : buttonStyle,
-              }, t.addRequirement)
-              : null,
-            startButton,
-            blindButton,
-            h('div', { style: { display: 'flex', gap: 4 }, role: 'group', 'aria-label': t.view },
-              ['compact', 'detailed'].map((key) => h('button', {
-                key, type: 'button', title: t[key], 'aria-pressed': mode === key,
-                onClick: () => setMode(key), style: mode === key ? activeButtonStyle : buttonStyle,
-              }, t[key])))),
-          startErrorNote))
+      // Continue while work remains; once every requirement is done the review is the next step.
+      const startButton = onStart
+        ? button('start', busy.start ? t.starting : t.resume, startSkill, {
+          disabled: busy.start, title: t.startHint, style: allDone ? buttonStyle : primaryButtonStyle,
+        })
+        : null
+      const blindButton = !onBlind ? null
+        : reviewing && onStopBlind
+          ? button('blind', t.stopBlind, () => act('stop', () => onStopBlind(session), t.blindError), { disabled: busy.stop })
+          : button('blind', t.blind, () => act('blind', () => onBlind(session), t.blindError), {
+            disabled: reviewing, title: t.blindHint, style: allDone ? primaryButtonStyle : buttonStyle,
+          })
+      const header = h('div', null,
+        h('div', { style: { display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: 8 } },
+          h('span', { style: { fontWeight: 600, fontSize: 18, fontVariantNumeric: 'tabular-nums' } }, t.progress(done, total)),
+          h('span', { style: { ...muted, fontSize: 11, flex: 1, whiteSpace: 'nowrap' } }, t.percent(pct) + (cancelled ? ' · ' + t.cancelledCount(cancelled) : '')),
+          h('div', { style: { display: 'flex', gap: 4 }, role: 'group', 'aria-label': t.view },
+            ['compact', 'detailed'].map((key) => button(key, t[key], () => { setMode(key); setExpanded({}) }, {
+              pressed: mode === key, style: mode === key ? activeButtonStyle : buttonStyle,
+            })))),
+        h('div', {
+          role: 'progressbar', 'aria-label': t.reqs, 'aria-valuenow': pct, 'aria-valuemin': 0, 'aria-valuemax': 100,
+          style: { height: 6, borderRadius: 3, background: 'var(--dsw-alias-border-l2)', margin: '6px 0 8px' },
+        }, h('div', { style: { width: pct + '%', height: '100%', borderRadius: 3, background: 'var(--dsw-alias-state-success-primary)' } })),
+        h('div', { style: rowStyle },
+          allDone ? [blindButton, startButton] : [startButton, blindButton],
+          onAddRequirement
+            ? button('add', t.addRequirement, () => setAddingOpen((open) => !open), { expanded: addingOpen, style: addingOpen ? activeButtonStyle : buttonStyle })
+            : null),
+        reviewing ? h('div', { role: 'status', style: { ...muted, fontSize: 12, marginTop: 6 } }, t.blinding) : null,
+        errorNote)
       const addForm = addingOpen && onAddRequirement
-        ? h('div', { style: { ...cardStyle, marginTop: 0, marginBottom: 8 } },
+        ? h('div', { style: cardStyle },
           h('textarea', {
             value: addText, placeholder: t.addPlaceholder, 'aria-label': t.addRequirement,
             onChange: (event) => setAddText(event.target.value), style: inputStyle,
           }),
           h('div', { style: rowStyle },
-            h('button', {
-              type: 'button', disabled: addBusy || !addText.trim(), onClick: addRequirement,
-              style: addBusy || !addText.trim() ? { ...primaryButtonStyle, opacity: 0.6, cursor: 'default' } : primaryButtonStyle,
-            }, addBusy ? t.adding : t.add),
-            h('button', {
-              type: 'button', onClick: () => { setAddingOpen(false); setAddText('') }, style: buttonStyle,
-            }, t.cancel)))
+            button('save', busy.add ? t.adding : t.add, addRequirement, { disabled: busy.add || !addText.trim(), style: primaryButtonStyle }),
+            button('close', t.close, () => { setAddingOpen(false); setAddText('') })))
         : null
 
-      const activeSection = running.length
+      const elapsedOf = (task) => {
+        const started = startedAt(task)
+        return task.status === 'running' && started !== undefined ? formatDuration(now - started) : ''
+      }
+      const activeSection = anyRunning
         ? h('div', { style: cardStyle },
-          h('div', { style: { fontSize: 11, ...muted, marginBottom: 4, textTransform: 'uppercase', letterSpacing: 0.4 } }, t.active),
-          running.map((x) => {
-            const started = startedAt(x)
-            const elapsed = started === undefined ? '' : formatDuration(now - started)
-            return h('div', { key: x.id, style: { display: 'flex', gap: 6, alignItems: 'flex-start', padding: '3px 0' } },
-              h('span', { title: t[x.status] || x.status, 'aria-hidden': 'true', style: { flex: 'none', width: 16, color: colorOf(x.status), fontWeight: 700 } }, iconOf(x.status)),
-              h('span', { style: { flex: 'none', ...muted } }, x.id),
-              h('div', { style: { minWidth: 0, flex: 1 } },
-                h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '2px 6px', alignItems: 'baseline' } },
-                  h('span', { style: { fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '100%' } }, x.title),
-                  h('span', { style: { fontSize: 11, ...muted, fontVariantNumeric: 'tabular-nums' } }, elapsed),
-                  h('span', { style: { fontSize: 11, ...muted } }, x.requirementIds.join(', ')))))
-          }))
+          h('div', { style: captionStyle }, t.active),
+          tasks.filter((x) => x.status === 'running').map((x) => h('div', { key: x.id, style: { display: 'flex', gap: 6, padding: '2px 0' } },
+            icon(x.status),
+            h('span', { style: { flex: 1, minWidth: 0, overflowWrap: 'anywhere' } }, x.title,
+              h('span', { style: { ...muted, fontSize: 11, marginLeft: 6 } }, x.requirementIds.join(', '))),
+            h('span', { style: { flex: 'none', fontSize: 11, ...muted, fontVariantNumeric: 'tabular-nums' } }, elapsedOf(x)))))
         : null
 
       const requirementRows = reqs.map((r) => {
-        const open = Boolean(expanded[r.id])
-        const long = String(r.text || '').length > 90 || Boolean(r.note)
+        const open = isOpen(r.id)
+        const stuck = stuckTask(r, tasks)
+        const status = stuck ? 'attention' : r.status
+        const meta = stuck ? `${t.attention}: ${stuck.id} ${t[stuck.status]}` : t[r.status] || r.status
         const editable = r.status !== 'done' && r.status !== 'cancelled'
-        const rowActions = []
-        if (editable && onDone) {
-          if (confirming === r.id) {
-            rowActions.push(
-              h('span', { key: 'done-q', style: { fontSize: 11, ...muted } }, t.confirmDoneQuestion),
-              h('button', {
-                key: 'done-confirm', type: 'button', disabled: doneBusy === r.id, onClick: () => confirmDone(r.id),
-                style: doneBusy === r.id ? { ...activeButtonStyle, opacity: 0.6, cursor: 'default' } : activeButtonStyle,
-              }, t.confirm),
-              h('button', { key: 'done-dismiss', type: 'button', onClick: () => setConfirming(null), style: buttonStyle }, t.cancel))
-          } else {
-            rowActions.push(h('button', {
-              key: 'done', type: 'button', title: t.confirmDone, onClick: () => setConfirming(r.id), style: buttonStyle,
-            }, t.confirmDone))
-          }
-        }
-        if (editable && onCancel) {
-          if (cancelling === r.id) {
-            rowActions.push(
-              h('span', { key: 'cancel-q', style: { fontSize: 11, ...muted } }, t.cancelQuestion),
-              h('button', {
-                key: 'cancel-confirm', type: 'button', disabled: cancelBusy === r.id, onClick: () => confirmCancel(r.id),
-                style: cancelBusy === r.id ? { ...activeButtonStyle, opacity: 0.6, cursor: 'default' } : activeButtonStyle,
-              }, t.confirmCancel),
-              h('button', { key: 'cancel-dismiss', type: 'button', onClick: () => setCancelling(null), style: buttonStyle }, t.cancel))
-          } else {
-            rowActions.push(h('button', {
-              key: 'cancel', type: 'button', title: t.cancelRequirement, onClick: () => setCancelling(r.id), style: buttonStyle,
-            }, t.cancelRequirement))
-          }
-        }
-        return h('div', { key: r.id, style: { display: 'flex', gap: 6, alignItems: 'flex-start', padding: '5px 0', borderTop: '1px solid var(--dsw-alias-border-l2)' } },
-          h('span', { title: t[r.status] || r.status, 'aria-hidden': 'true', style: { flex: 'none', width: 16, color: colorOf(r.status), fontWeight: 700, marginTop: 1 } }, iconOf(r.status)),
-          h('span', { style: { flex: 'none', ...muted, fontVariantNumeric: 'tabular-nums' } }, r.id),
-          h('div', { style: { minWidth: 0, flex: 1 } },
-            h('div', { style: { whiteSpace: (mode === 'detailed' || open) ? 'pre-wrap' : 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', overflowWrap: 'anywhere' } }, r.text),
-            h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '2px 8px', alignItems: 'center', marginTop: 2 } },
-              h('span', { style: { fontSize: 11, color: colorOf(r.status) } }, t[r.status] || r.status),
-              long
-                ? h('button', {
-                  type: 'button', 'aria-expanded': open, title: open ? t.hideDetails : t.showDetails,
-                  onClick: () => toggle(r.id),
-                  style: { ...buttonStyle, border: 'none', padding: '0 2px' },
-                }, (open ? '▾ ' : '▸ ') + (open ? t.hideDetails : t.showDetails))
-                : null),
-            open
-              ? h('blockquote', { style: { margin: '6px 0 0', padding: '6px 8px', borderLeft: '2px solid var(--dsw-alias-border-l2)', fontFamily: MONO, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontSize: 12 } }, r.text)
-              : null,
-            (r.note && (mode === 'detailed' || open))
-              ? h('div', { style: { ...muted, marginTop: 4, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' } }, r.note)
-              : null,
-            rowActions.length ? h('div', { style: { ...rowStyle, marginTop: 4 } }, rowActions) : null))
+        const question = asking && asking.id === r.id ? asking.action : undefined
+        const actions = !open || !editable ? null
+          : question
+            ? h('div', { style: rowStyle },
+              h('span', { style: { fontSize: 12 } }, question === 'done' ? t.confirmDoneQuestion : t.cancelQuestion),
+              button('yes', question === 'done' ? t.confirm : t.confirmCancel, () => decide(r.id, question), { disabled: busy.decide, style: activeButtonStyle }),
+              button('no', question === 'done' ? t.notYet : t.keep, () => setAsking(null)))
+            : h('div', { style: rowStyle },
+              onDone ? button('done', t.confirmDone, () => setAsking({ id: r.id, action: 'done' })) : null,
+              onCancel ? button('cancel', t.cancelRequirement, () => setAsking({ id: r.id, action: 'cancel' })) : null)
+        return h('div', { key: r.id, style: itemStyle },
+          itemHead(r.id, status, open, r.text, meta),
+          open && (r.note || actions)
+            ? h('div', { style: detailStyle },
+              r.note ? h('div', { style: { ...muted, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' } }, r.note) : null,
+              actions)
+            : null)
       })
 
-      const taskRows = tasks.length
-        ? tasks.map((x) => {
-          const open = Boolean(expanded[x.id])
-          const started = startedAt(x)
-          const elapsed = x.status === 'running' && started !== undefined ? formatDuration(now - started) : ''
-          return h('div', { key: x.id, style: { display: 'flex', gap: 6, alignItems: 'flex-start', padding: '5px 0', borderTop: '1px solid var(--dsw-alias-border-l2)' } },
-            h('span', { title: t[x.status] || x.status, 'aria-hidden': 'true', style: { flex: 'none', width: 16, color: colorOf(x.status), fontWeight: 700, marginTop: 1 } }, iconOf(x.status)),
-            h('span', { style: { flex: 'none', ...muted, fontVariantNumeric: 'tabular-nums' } }, x.id),
-            h('div', { style: { minWidth: 0, flex: 1 } },
-              h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '2px 6px', alignItems: 'baseline' } },
-                h('span', { style: { fontWeight: 500 } }, x.title),
-                h('span', { style: { fontSize: 11, color: colorOf(x.status) } }, t[x.status] || x.status),
-                elapsed ? h('span', { style: { fontSize: 11, ...muted, fontVariantNumeric: 'tabular-nums' } }, elapsed) : null,
-                h('span', { style: { fontSize: 11, ...muted } }, x.requirementIds.join(', ')),
-                String(x.description || '').length > 80
-                  ? h('button', {
-                    type: 'button', 'aria-expanded': open, title: open ? t.hideDetails : t.showDetails,
-                    onClick: () => toggle(x.id),
-                    style: { ...buttonStyle, border: 'none', padding: '0 2px' },
-                  }, (open ? '▾ ' : '▸ ') + (open ? t.hideDetails : t.showDetails))
-                  : null),
-              (mode === 'detailed' || open)
-                ? h('div', { style: { ...muted, marginTop: 4, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' } }, x.description)
+      const taskRows = tasks.map((x) => {
+        const open = isOpen(x.id)
+        const meta = [t[x.status] || x.status, elapsedOf(x), x.requirementIds.join(', ')].filter(Boolean).join(' · ')
+        const long = { ...muted, marginTop: 4, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }
+        return h('div', { key: x.id, style: itemStyle },
+          itemHead(x.id, x.status, open, x.title, meta),
+          x.error || open
+            ? h('div', { style: detailStyle },
+              x.error
+                ? h('div', { style: open ? errStyle : { ...errStyle, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, x.error)
                 : null,
-              (x.attempts && x.attempts.length)
-                ? h('div', { style: { ...muted, fontSize: 11, marginTop: 2 } }, t.attempts(x.attempts.length))
-                : null,
-              x.error ? h('div', { style: { ...errStyle, marginBottom: 0, marginTop: 4, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' } }, x.error) : null,
-              (!x.error && x.summary) ? h('div', { style: { ...muted, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', marginTop: 2 } }, x.summary) : null))
-        })
-        : [h('div', { key: 'none', style: muted }, t.none)]
+              open ? h('div', { style: long }, x.description) : null,
+              open && x.summary ? h('div', { style: long }, x.summary) : null,
+              open && x.attempts && x.attempts.length ? h('div', { style: { ...captionStyle, marginTop: 4 } }, t.attempts(x.attempts.length)) : null)
+            : null)
+      })
 
-      const acceptance = st.acceptance
-        ? h('div', { style: { ...cardStyle } },
-          h('div', { style: { ...muted, fontSize: 11, marginBottom: 6 } }, formatTime(st.acceptance.at)),
-          h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 8 } },
-            h('div', { style: { flex: '1 1 150px', minWidth: 0 } },
-              h('div', { style: { fontSize: 11, ...muted, marginBottom: 3, textTransform: 'uppercase', letterSpacing: 0.4 } }, t.evidence),
-              st.acceptance.evidence
-                ? h('div', {
-                  style: {
-                    fontSize: 12, fontWeight: 600, marginBottom: 4,
-                    color: st.acceptance.evidence.ok ? 'var(--dsw-alias-state-success-primary)' : 'var(--dsw-alias-label-error)',
-                  },
-                }, st.acceptance.evidence.ok ? t.evidencePass : t.evidenceFail)
-                : h('div', { style: { ...muted, fontSize: 12 } }, t.evidenceMissing),
-              st.acceptance.evidence && !st.acceptance.evidence.ok
-                ? (st.acceptance.evidence.failures || []).map((item, index) => h('div', {
-                  key: index, style: { ...errStyle, marginBottom: 2, fontSize: 11, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' },
-                }, `${item.taskId}${item.artifact ? ' · ' + item.artifact : ''}: ${item.code} — ${item.message}`))
-                : null),
-            h('div', { style: { flex: '1 1 150px', minWidth: 0 } },
-              h('div', { style: { fontSize: 11, ...muted, marginBottom: 3, textTransform: 'uppercase', letterSpacing: 0.4 } }, t.reviewer),
-              h('div', {
-                style: {
-                  fontSize: 12, fontWeight: 600, marginBottom: 4,
-                  color: verdictOf(st.acceptance.report) === 'pass' ? 'var(--dsw-alias-state-success-primary)' : 'var(--dsw-alias-label-error)',
-                },
-              }, verdictOf(st.acceptance.report) === 'pass' ? t.verdictPass : t.verdictFail),
-              h('div', { style: { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontFamily: MONO, fontSize: 12 } }, st.acceptance.report))))
+      const good = 'var(--dsw-alias-state-success-primary)'
+      const bad = 'var(--dsw-alias-label-error)'
+      const report = st.acceptance
+      const verdict = report ? verdictOf(report) : undefined
+      const verdictLine = (label, color) => h('div', { style: { fontWeight: 600, color, marginBottom: 4 } }, label)
+      const acceptance = report
+        ? h('div', { style: cardStyle },
+          h('div', { style: captionStyle }, formatTime(report.at)),
+          verdictLine(
+            verdict === 'pass' ? t.verdictPass : verdict === 'fail' ? t.verdictFail : t.verdictNone,
+            verdict === 'pass' ? good : verdict === 'fail' ? bad : 'var(--dsw-alias-label-secondary)'),
+          verdict === 'pass' ? null
+            : h('div', { style: { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontSize: 12 } }, report.report),
+          report.evidence
+            ? h('div', { style: { marginTop: 8 } },
+              h('div', { style: captionStyle }, t.evidence),
+              // The failures themselves are already part of the report text above.
+              verdictLine(report.evidence.ok ? t.evidencePass : t.evidenceFail, report.evidence.ok ? good : bad))
+            : null)
         : h('div', { style: muted }, t.noAcceptance)
 
       return h('div', { style: box },
-        err,
+        connectionNote,
         header,
-        actionError ? h('div', { style: { marginBottom: 8 } }, actionErrorNote) : null,
         addForm,
-        h('div', { style: { display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 4 } },
-          h('span', { style: { fontWeight: 600, fontSize: 18, fontVariantNumeric: 'tabular-nums' } }, t.progress(done, reqs.length)),
-          h('span', { style: { ...muted, fontSize: 11 } }, t.percent(pct))),
-        h('div', { style: { height: 6, borderRadius: 3, background: 'var(--dsw-alias-border-l2)', marginBottom: 10 } },
-          h('div', { style: { width: pct + '%', height: '100%', borderRadius: 3, background: 'var(--dsw-alias-state-success-primary)' } })),
         activeSection,
         h('div', { style: sectionStyle }, t.reqs),
-        requirementRows.length ? requirementRows : h('div', { style: muted }, t.none),
+        requirementRows,
         h('div', { style: sectionStyle }, t.tasks),
-        taskRows,
+        taskRows.length ? taskRows : h('div', { style: muted }, t.none),
         h('div', { style: sectionStyle }, t.acceptance),
         acceptance)
     }
@@ -711,7 +662,7 @@ window.__ModuleLoader__.load({
           try { data = await res.json() } catch { data = undefined }
           if (!res.ok || !data || data.ok !== true) {
             const error = data && data.error
-            throw new Error(error && error.message ? String(error.message) : 'Request failed')
+            throw Object.assign(new Error(error && error.message ? String(error.message) : 'Request failed'), { code: error && error.code })
           }
           return data.value
         }
@@ -739,6 +690,10 @@ window.__ModuleLoader__.load({
         const runBlindAcceptance = async (sessionId) => {
           if (!sessionId) throw new Error('No session')
           await post('/guardian/api/blind-accept', { session: sessionId })
+        }
+        const stopBlindAcceptance = async (sessionId) => {
+          if (!sessionId) throw new Error('No session')
+          await post('/guardian/api/blind-accept-stop', { session: sessionId })
         }
         const cancelRequirement = async (sessionId, id) => {
           if (!sessionId) throw new Error('No session')
@@ -810,15 +765,15 @@ window.__ModuleLoader__.load({
           const [snap, setSnap] = React.useState({ root: null, state: undefined, error: false, loaded: false })
           const [, bump] = React.useReducer((n) => n + 1, 0)
           React.useEffect(() => (sessionId ? subscribeChannel(sessionId, setSnap) : undefined), [sessionId])
-          React.useEffect(() => { if (sessionId) autoOpen(sessionId) }, [sessionId])
           React.useEffect(() => {
             try { return locale && typeof locale.subscribe === 'function' ? locale.subscribe(bump) : undefined } catch { return undefined }
           }, [locale])
           const t = dict(locale)
           const st = snap.state
-          const active = Boolean(st && (
-            (st.tasks || []).some((x) => x.status === 'running')
-            || (st.requirements || []).some((x) => x.status === 'in-progress')))
+          const active = Boolean(snap.acceptanceRunning || (st && (st.tasks || []).some((x) => x.status === 'running')))
+          // Only chats with unfinished requirements open the tab by themselves.
+          const unfinished = Boolean(st && (st.requirements || []).some((x) => x.status === 'open' || x.status === 'in-progress'))
+          React.useEffect(() => { if (sessionId && unfinished) autoOpen(sessionId) }, [sessionId, unfinished])
           const title = active ? t.working : t.quickOpen
           return h('button', {
             type: 'button', title, 'aria-label': title,
@@ -858,7 +813,7 @@ window.__ModuleLoader__.load({
           (p) => h(Panel, {
             locale, session: p && p.sessionId, onStart: startSkill,
             onInit: initManifest, onAddRequirement: addRequirement, onDone: confirmDone,
-            onBlind: runBlindAcceptance, onCancel: cancelRequirement,
+            onBlind: runBlindAcceptance, onStopBlind: stopBlindAcceptance, onCancel: cancelRequirement,
           })))
         ctx.slots.inject('sidebar.right.pane.tab.title', () => ctx.slots.register(
           { name: 'sidebar.right.pane.tab.title', key: TAB_ID },
