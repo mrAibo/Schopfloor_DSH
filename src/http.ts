@@ -341,7 +341,7 @@ function requireStringField(body: Record<string, unknown>, key: string): string 
 }
 
 function guardianErrorStatus(code: string | undefined): number {
-  if (code === 'MANIFEST_EXISTS') return 409
+  if (code === 'MANIFEST_EXISTS' || code === 'ACCEPTANCE_RUNNING' || code === 'ACCEPTANCE_STOPPED') return 409
   if (code === 'NO_MANIFEST' || code === 'UNKNOWN_REQUIREMENT') return 404
   return 400
 }
@@ -466,6 +466,22 @@ export function createBlindAcceptHandler(
   })
 }
 
+/** `POST /guardian/api/blind-accept-stop` with `{ session }` — stops the running acceptance of this project. */
+export function createStopAcceptHandler(
+  guardian: RequirementGuardian, resolveSessionRoot?: SessionRootResolver, options: HttpRouteOptions = {},
+) {
+  return createMutationHandler(guardian, resolveSessionRoot, options, async (root, body) => {
+    rejectUnknownFields(body, ['session'])
+    return { root, stopped: guardian.stopAcceptance(root) }
+  })
+}
+
+/** Payload shared by the state and events routes; `acceptanceRunning` is present only while an audit runs. */
+async function stateValue(guardian: RequirementGuardian, root: string | undefined): Promise<Record<string, unknown>> {
+  const state = root ? ((await guardian.status(root)) ?? null) : null
+  return { root: root ?? null, state, ...(root && guardian.isAcceptanceRunning(root) ? { acceptanceRunning: true } : {}) }
+}
+
 /**
  * `GET /guardian/api/state?session=<id>` → `{ ok, value: { root, state | null } }`.
  * Явный `session` не откатывается на `lastRoot()`: сначала спрашиваем DSH (живой агент или
@@ -481,8 +497,7 @@ export function createStateHandler(
       const session = new URL(req.url ?? '/', 'http://dsh.internal').searchParams.get('session')
       // An explicit session must never fall back to another project's root.
       const root = await resolveRequestRoot(guardian, session, resolveSessionRoot)
-      const state = root ? ((await guardian.status(root)) ?? null) : null
-      send(res, 200, { ok: true, value: { root: root ?? null, state } })
+      send(res, 200, { ok: true, value: await stateValue(guardian, root) })
     } catch (e) {
       send(res, 500, { ok: false, error: { code: (e as { code?: string }).code ?? 'internal', message: (e as Error).message } })
     }
@@ -649,8 +664,8 @@ export function createEventsHandler(
       try {
         const root = await resolveRequestRoot(guardian, session, resolveSessionRoot)
         if (eventRoot !== undefined && root !== eventRoot) return
-        const state = root ? ((await guardian.status(root)) ?? null) : null
-        if (!closed) writePayload({ ok: true, value: { root: root ?? null, state } })
+        const value = await stateValue(guardian, root)
+        if (!closed) writePayload({ ok: true, value })
       } catch (e) {
         if (!closed) writePayload({ ok: false, error: { code: (e as { code?: string }).code ?? 'internal', message: (e as Error).message } })
       }
@@ -675,6 +690,8 @@ export function createEventsHandler(
         return
       }
       write(': ping\n\n')
+      // Picks up changes made outside this process, e.g. a repaired state file; unchanged payloads are not resent.
+      schedule()
     }, heartbeatMs)
     timer.unref?.()
 
@@ -774,5 +791,13 @@ export function registerHttp(ctx: PluginCtx, guardian: RequirementGuardian, opti
       handler: createBlindAcceptHandler(guardian, options.runner, liveAgent, resolver, options),
     }),
     'dsh-schopfloor: /guardian/api/blind-accept',
+  )
+  ctx.effect(
+    () => ctx.webServer.register({
+      kind: 'exact',
+      path: '/guardian/api/blind-accept-stop',
+      handler: createStopAcceptHandler(guardian, resolver, options),
+    }),
+    'dsh-schopfloor: /guardian/api/blind-accept-stop',
   )
 }

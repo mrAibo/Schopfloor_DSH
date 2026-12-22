@@ -19,7 +19,7 @@ function fakeRunner() {
   }
   return { runner, calls, finish: (r: RunResult) => finish(r) }
 }
-const settle = () => new Promise((r) => setTimeout(r, 30))
+const settle = () => new Promise((r) => setTimeout(r, 150))
 
 test('init: creates R01.., refuses second init without replace and empty text', async () => {
   const g = new RequirementGuardian(), root = await tmp()
@@ -280,6 +280,60 @@ test('a transient failure to persist childId does not leave a finished task runn
   await settle()
   const t = (await g.status(root))!.tasks[0]!
   assert.deepEqual([t.status, t.childId, t.summary], ['done', 'child-1', 'finished anyway'])
+})
+
+test('a finished task stays done when saving its result fails for a moment', async () => {
+  const g = new RequirementGuardian(), root = await tmp()
+  await g.init(root, '1. A')
+  const f = fakeRunner()
+  let failures = 0
+  const original = g.updateTask.bind(g)
+  g.updateTask = async (rootArg, id, patch, expect, system) => {
+    if (patch.status === 'done' && failures++ === 0) throw Object.assign(new Error('EPERM: rename'), { code: 'EPERM' })
+    return original(rootArg, id, patch, expect, system)
+  }
+  const done = new Promise<void>((resolve) => {
+    void launchTask(g, f.runner, root, { title: 't', description: 'd', requirementIds: ['R01'] }, exec, { onSettled: resolve })
+      .then(() => f.finish({ ok: true, text: 'built it' }))
+  })
+  await done
+  const t = (await g.status(root))!.tasks[0]!
+  assert.deepEqual([t.status, t.summary, t.error], ['done', 'built it', undefined])
+})
+
+test('blind acceptance tells the reviewer to skip cancelled requirements and ignores their artifacts', async () => {
+  const g = new RequirementGuardian(), root = await tmp()
+  await g.init(root, '1. Login page\n2. Dark theme')
+  await g.addTask(root, { title: 't', description: 'd', requirementIds: ['R02'], artifacts: ['src/dark.css'] })
+  await g.setRequirementStatus(root, 'R02', 'cancelled')
+  let prompt = ''
+  const runner = { audit: async (p: string) => { prompt = p; return { childId: 'a', result: Promise.resolve({ ok: true, text: 'No mismatches' }) } } } as unknown as TaskRunner
+  const r = await runBlindAcceptance(g, runner, root, exec)
+  assert.match(prompt, /withdrawn[^\n]*\n- Dark theme/)
+  assert.doesNotMatch(prompt, /dark\.css|\btasks?\b|\bstatus/i)
+  assert.equal(r?.report, 'No mismatches')
+})
+
+test('only one blind acceptance runs per project; stopping it keeps the previous report', async () => {
+  const g = new RequirementGuardian(), root = await tmp()
+  await g.init(root, '1. A')
+  await g.setAcceptance(root, { at: new Date().toISOString(), report: 'previous' })
+  let signal: AbortSignal | undefined
+  let started = 0
+  // This reviewer ignores the abort signal on purpose.
+  const runner = { audit: async (_p: string, e: { signal: AbortSignal }) => { started++; signal = e.signal; return { childId: 'a', result: new Promise(() => undefined) } } } as unknown as TaskRunner
+  assert.equal(g.stopAcceptance(root), false)
+  const first = runBlindAcceptance(g, runner, root, exec)
+  const rejected = assert.rejects(first, { code: 'ACCEPTANCE_STOPPED' })
+  await assert.rejects(runBlindAcceptance(g, runner, root, exec), { code: 'ACCEPTANCE_RUNNING' })
+  while (!signal) await settle()
+  assert.equal(g.isAcceptanceRunning(root), true)
+  assert.equal(g.stopAcceptance(root), true)
+  await rejected
+  assert.equal(signal.aborted, true)
+  assert.equal(started, 1)
+  assert.equal(g.isAcceptanceRunning(root), false)
+  assert.equal((await g.status(root))?.acceptance?.report, 'previous')
 })
 
 test('requirements reject duplicates and oversized input', async () => {

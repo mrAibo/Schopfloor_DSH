@@ -1,4 +1,7 @@
-const MARKER = /^\s*(?:\d+[.)]|[-*•])\s+(.*)$/
+const MARKER = /^(\s*)(?:#{1,6}\s+)?(?:\d+[.)]|[-*•])\s+(.*)$/
+const HEADING = /^\s*#{1,6}\s/
+const CHECKBOX = /^\[[ xX]\]\s+/
+const indentOf = (space: string): number => space.replace(/\t/g, '    ').length
 const ABBREVIATIONS = new Set([
   'dr', 'mr', 'mrs', 'ms', 'prof', 'e.g', 'i.e', 'fig', 'no', 'vs', 'etc',
   'др', 'т.е', 'т.д', 'т.п', 'см', 'рис', 'стр', 'им', 'ул', 'г', 'гг', 'проф', 'акад', 'тыс', 'руб', 'млн', 'млрд',
@@ -62,8 +65,10 @@ function splitSentences(line: string): string[] {
 
 /**
  * Разбор текста требований на пункты (дословно, trim, без маркеров).
- * Есть маркеры списка → пункт на маркер, строки без маркера дописываются к предыдущему пункту;
- * текст до первого маркера сохраняется первым пунктом. Внешние кавычки/код-фенс вокруг списка
+ * Есть маркеры списка → пункт на маркер, строки без маркера дописываются к предыдущему пункту,
+ * вложенные подпункты (отступ от 2 пробелов) остаются внутри родителя отдельными строками.
+ * Заголовки разделов и вводная фраза с двоеточием пунктами не становятся (они есть в `sourceText`);
+ * прочий текст до первого маркера сохраняется первым пунктом, чтобы не потерять требование. Внешние кавычки/код-фенс вокруг списка
  * снимаются. Нет маркеров → пункт на предложение/строку (сокращения и десятичные не режутся).
  */
 export function parseRequirements(text: string): string[] {
@@ -71,15 +76,24 @@ export function parseRequirements(text: string): string[] {
   if (lines.some((l) => MARKER.test(l))) {
     const items: string[] = []
     const preamble: string[] = []
+    let topIndent = 0
     for (const line of lines) {
       const m = MARKER.exec(line)
-      if (m) items.push((m[1] ?? '').trim())
-      else if (line.trim()) {
+      if (m) {
+        const indent = indentOf(m[1] ?? '')
+        if (items.length && indent >= topIndent + 2) {
+          items[items.length - 1] += '\n' + line.trim()
+        } else {
+          topIndent = indent
+          items.push((m[2] ?? '').trim().replace(CHECKBOX, ''))
+        }
+      } else if (line.trim() && !HEADING.test(line)) {
         if (items.length) items[items.length - 1] += ' ' + line.trim()
         else preamble.push(line.trim())
       }
     }
-    if (preamble.length) items.unshift(preamble.join(' '))
+    const intro = preamble.join(' ')
+    if (intro && !/[:：]$/.test(intro)) items.unshift(intro)
     return items.filter(Boolean)
   }
   return lines.flatMap((line) => (line.trim() ? splitSentences(line.trim()) : []))

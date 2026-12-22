@@ -16,7 +16,8 @@ function clip(value: string, limit: number): string {
 export function formatStatus(state: GuardianState, detail: StatusDetail = 'full'): string {
   const done = state.requirements.filter((r) => r.status === 'done').length
   const active = state.tasks.filter((t) => t.status === 'running')
-  const lines = [`Progress: ${done} of ${state.requirements.length} requirements done.`, '']
+  const cancelled = state.requirements.filter((r) => r.status === 'cancelled').length
+  const lines = [`Progress: ${done} of ${state.requirements.length - cancelled} requirements done${cancelled ? ` (${cancelled} cancelled)` : ''}.`, '']
   if (detail === 'full') {
     for (const r of state.requirements) lines.push(`${r.id} [${r.status}] ${r.text}${r.note ? ` (note: ${r.note})` : ''}`)
   } else {

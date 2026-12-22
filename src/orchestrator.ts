@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { setTimeout as delay } from 'node:timers/promises'
 import type {
   AgentLike, AgentOptions, AgentPresetDefinitionLike, AgentPresetsRegistryLike,
   SubagentActivationLike, SubagentsLike, ToolExec,
@@ -533,7 +534,7 @@ function buildAuditEvidenceLines(context: AuditEvidenceContext): string[] {
 }
 
 /** Аудитор видит только исходный текст и путь проекта; правами его ограничивают пресет и guard. */
-export function buildAuditPrompt(sourceText: string, projectRoot: string, evidenceContext?: AuditEvidenceContext): string {
+export function buildAuditPrompt(sourceText: string, projectRoot: string, evidenceContext?: AuditEvidenceContext, withdrawn: string[] = []): string {
   const lines = [
     'You are an independent acceptance reviewer. You know nothing about how the work was carried out.',
     `The project is at: ${projectRoot}`,
@@ -544,6 +545,12 @@ export function buildAuditPrompt(sourceText: string, projectRoot: string, eviden
     'Do not modify any files.',
     'The `.dsh/` directory and `guardian_*` tools are unavailable to you.',
   ]
+  if (withdrawn.length) {
+    lines.push(
+      '', 'The user has since withdrawn the requirements below. Do not check them and do not report them as missing:',
+      ...withdrawn.map((text) => `- ${text}`),
+    )
+  }
   if (evidenceContext) lines.push(...buildAuditEvidenceLines(evidenceContext))
   return lines.join('\n')
 }
@@ -736,6 +743,22 @@ function finalAttempts(
   return list
 }
 
+const SAVE_RETRY_DELAYS_MS = [250, 1000]
+const TRANSIENT_SAVE_CODES: ReadonlySet<string> = new Set(['STATE_LOCK_IO', 'STATE_LOCKED', 'REVISION_CONFLICT'])
+
+/** A finished subagent's result must survive a briefly locked state file; domain errors are not retried. */
+async function saveWithRetry<T>(save: () => Promise<T>): Promise<T> {
+  for (const wait of SAVE_RETRY_DELAYS_MS) {
+    try {
+      return await save()
+    } catch (e) {
+      if (e instanceof GuardianError && !TRANSIENT_SAVE_CODES.has(e.code)) throw e
+      await delay(wait)
+    }
+  }
+  return save()
+}
+
 /**
  * Создаёт задачу с требованиями и запускает субагента. По завершении ставит задаче `done`/`failed`,
  * не меняя статусы требований (G06). При сбое запуска требования возвращаются в `open`.
@@ -771,6 +794,7 @@ export async function launchTask(
       ...(handle.fallbackReason ? { fallbackReason: handle.fallbackReason } : {}),
     })]
   let taskAttempts: AttemptRecord[] = startAttempts
+  let summary: string | undefined
   // Результат привязываем к createdAt и task.id, а не только к childId: даже если запись childId не прошла,
   // завершение субагента всё равно должно закрыть задачу. Поздний результат после replace отбрасывается.
   const mine = { createdAt: task.createdAt }
@@ -782,21 +806,23 @@ export async function launchTask(
       const fallbackReason = r.fallbackReason ?? handle.fallbackReason
       taskAttempts = finalAttempts('task', startAttempts, r, route, fallbackReason)
       if (r.ok) {
-        return guardian.updateTask(root, task.id, {
-          childId: handle.childId,
-          status: 'done',
-          summary: summaryWithContext(redactSecrets(r.text), runContext(route, fallbackReason)),
-        }, mine, { attempts: taskAttempts })
+        const text = summaryWithContext(redactSecrets(r.text), runContext(route, fallbackReason))
+        summary = text
+        return saveWithRetry(() => guardian.updateTask(root, task.id, {
+          childId: handle.childId, status: 'done', summary: text,
+        }, mine, { attempts: taskAttempts }))
       }
-      return guardian.updateTask(root, task.id, {
+      return saveWithRetry(() => guardian.updateTask(root, task.id, {
         childId: handle.childId,
         status: 'failed',
         error: withContext(r.error ? redactSecrets(r.error) : undefined, runContext(route, fallbackReason, r.classification), LIMITS.taskError),
         summary: shorten(redactSecrets(r.text)),
-      }, mine, { attempts: taskAttempts })
+      }, mine, { attempts: taskAttempts }))
     })
     .catch((e: Error) => guardian.updateTask(root, task.id, {
-      childId: handle.childId, status: 'failed', error: shorten(redactSecrets(e.message), LIMITS.taskError),
+      childId: handle.childId, status: 'failed',
+      error: shorten(`${summary === undefined ? '' : 'The subagent finished, but its result could not be saved: '}${redactSecrets(e.message)}`, LIMITS.taskError),
+      ...(summary === undefined ? {} : { summary }),
     }, mine, { attempts: taskAttempts }))
     .catch(() => undefined) // если и запись не удалась, задачу подберёт guardian_resume.
     .finally(() => {
@@ -868,24 +894,43 @@ export async function launchTasks(
   return results
 }
 
-/** Слепая приёмка: ждёт отчёт и сохраняет его; статусы требований не меняет (G06). */
-export async function runBlindAcceptance(guardian: RequirementGuardian, runner: TaskRunner, root: string, exec: ToolExec) {
+/**
+ * Слепая приёмка: ждёт отчёт и сохраняет его; статусы требований не меняет (G06).
+ * На проект — одна за раз (`ACCEPTANCE_RUNNING`); остановка пользователем не затирает прошлый отчёт.
+ */
+export function runBlindAcceptance(guardian: RequirementGuardian, runner: TaskRunner, root: string, exec: ToolExec) {
+  return guardian.withAcceptance(root, (stop) => auditProject(
+    guardian, runner, root, { ...exec, signal: AbortSignal.any([exec.signal, stop]) }, stop,
+  ))
+}
+
+async function auditProject(
+  guardian: RequirementGuardian, runner: TaskRunner, root: string, exec: ToolExec, stop: AbortSignal,
+) {
+  // Не ждём субагента, который игнорирует signal: иначе после «Стоп» приёмка осталась бы занятой.
+  const stopped = new Promise<never>((_, reject) => {
+    stop.addEventListener('abort', () => reject(new GuardianError('ACCEPTANCE_STOPPED', 'Blind acceptance was stopped by the user.')), { once: true })
+  })
+  stopped.catch(() => undefined)
   const state = await guardian.status(root)
   if (!state) return undefined
   const manifestCreatedAt = state.createdAt
-  const selected = state.tasks.filter((task) => task.artifacts !== undefined || task.acceptance !== undefined || task.evidence !== undefined)
+  const withdrawn = state.requirements.filter((r) => r.status === 'cancelled')
+  const withdrawnIds = new Set(withdrawn.map((r) => r.id))
+  const selected = state.tasks.filter((task) =>
+    (task.artifacts !== undefined || task.acceptance !== undefined || task.evidence !== undefined)
+    && !task.requirementIds.every((id) => withdrawnIds.has(id)))
   let check: EvidenceResult | undefined
   let checkedAt: string | undefined
   if (selected.length) {
     check = await evidence(root, { ...state, tasks: selected })
     checkedAt = new Date().toISOString()
   }
-  const handle = await runner.audit(
-    buildAuditPrompt(state.sourceText, root, check ? { tasks: selected, report: check } : undefined),
-    exec,
-    root,
+  const prompt = buildAuditPrompt(
+    state.sourceText, root, check ? { tasks: selected, report: check } : undefined, withdrawn.map((r) => r.text),
   )
-  const r = await handle.result
+  const handle = await Promise.race([runner.audit(prompt, exec, root), stopped])
+  const r = await Promise.race([handle.result, stopped])
   const route = r.route ?? handle.route
   const fallbackReason = r.fallbackReason ?? handle.fallbackReason
   const attempts = finalAttempts('auditor', handle.attempts, r, route, fallbackReason)

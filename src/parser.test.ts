@@ -6,7 +6,20 @@ test('numbered list with "." and ")"', () => {
   assert.deepEqual(parseRequirements('1. Alpha\n2) Beta\n10. Gamma'), ['Alpha', 'Beta', 'Gamma'])
 })
 test('bullet lists with "-" and "*"', () => {
-  assert.deepEqual(parseRequirements('- One\n* Two\n  - Three'), ['One', 'Two', 'Three'])
+  assert.deepEqual(parseRequirements('- One\n* Two\n- Three'), ['One', 'Two', 'Three'])
+})
+test('nested items stay inside their parent, also with tabs', () => {
+  assert.deepEqual(parseRequirements('1. Login\n   - email\n   - password\n2. Export'), ['Login\n- email\n- password', 'Export'])
+  assert.deepEqual(parseRequirements('- Login\n\t- email\n- Export'), ['Login\n- email', 'Export'])
+  assert.deepEqual(parseRequirements('  1. A\n  2. B'), ['A', 'B'])
+})
+test('an intro ending with a colon and section headings are not requirements', () => {
+  assert.deepEqual(parseRequirements('Сделай сайт со следующими требованиями:\n1. Логин\n2. Экспорт'), ['Логин', 'Экспорт'])
+  assert.deepEqual(parseRequirements('# Front\n1. Login\n# Back\n2. Export'), ['Login', 'Export'])
+  assert.deepEqual(parseRequirements('## 1. Login\nwith email\n## 2. Export'), ['Login with email', 'Export'])
+})
+test('checkbox marks are removed', () => {
+  assert.deepEqual(parseRequirements('- [ ] Login\n- [x] Export'), ['Login', 'Export'])
 })
 test('multi-line item keeps continuation lines', () => {
   assert.deepEqual(parseRequirements('1. First line\n   second line\n2. Next'), ['First line second line', 'Next'])
