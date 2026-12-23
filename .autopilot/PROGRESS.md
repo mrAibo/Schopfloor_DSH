@@ -13,7 +13,7 @@
 
 ## Не доделано
 
-- Плагина нет в каталоге `awesome-dsh-plugin`: нужен PR с одним файлом `data/plugins/mrAibo__Schopfloor_DSH.yml` (копия `awesome-dsh-plugin-entry.yml`; поля сверены с `contributing.md` каталога 2026-12-23, форк `mrAibo/awesome-dsh-plugin` есть). Открыть его — за пользователем.
+- Каталог `awesome-dsh-plugin`: PR https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/25921 открыт 2026-12-23, ждёт сопровождающих.
 - Вживую в DSH не проверены изменения 0.2.0: новая вкладка и остановка приёмки.
 - Живая проверка в DSH: 2026-12-17 в headless-профиле проверены `guardian_init`, `guardian_blind_accept`, preset `schopfloor-auditor` и guard (попытки `write`, `pwsh` и `guardian_update_requirement` отклонены), а также `guardian_add_task` и разные модели для task/auditor (task — `modlens-our-free-model/z-ai/glm-5.3:free`, auditor — `deepseek-official/deepseek-flash`); задача создала файл и затем получила внешний `429 RATE_LIMIT` от провайдера. Вкладка проверена вживую в DSH Desktop 0.2.3-alpha.4: до переименования (как Guardian) — открытие из правой панели, пустое состояние и SSE-обновления после `guardian_init` и `guardian_update_requirement`; демо-состояние удалено. После переименования `dsh-schopfloor` 0.1.0 установлен и включён в desktop-профиль (после отключения несовместимого `dsh-mobile-plugin` и удаления старого `dsh-requirement-guardian`); после перезапуска DSH Desktop вкладка **Schopfloor** открыта из правой панели и показывает пустое состояние. Не проверены вживую: диалог отмены, end-to-end вызов Skill, SSE после переименования и установка `.tgz` через CLI `dsh plugin add`.
 - GitHub Actions на сервере: PR #1 (head `9d23fda`) — все 4 проверки прошли.
