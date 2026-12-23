@@ -47,7 +47,7 @@ const completed = (text: string, childId = 'child-1'): SubagentActivationLike =>
   childId,
   result: Promise.resolve({ output: [{ type: 'text', text }], stopReason: 'completed' }),
 })
-const settle = () => new Promise((resolve) => setTimeout(resolve, 40))
+const settle = () => new Promise((resolve) => setTimeout(resolve, 150))
 async function waitForTask(
   guardian: RequirementGuardian,
   root: string,

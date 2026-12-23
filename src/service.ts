@@ -23,6 +23,7 @@ export class RequirementGuardian {
   private readonly sessions = new Map<string, string>()
   private readonly listeners = new Set<(root: string) => void>()
   private readonly live = new Map<string, Map<string, string>>()
+  private readonly audits = new Map<string, AbortController>()
   private last?: string
 
   private store(root: string): StateStore {
@@ -310,6 +311,29 @@ export class RequirementGuardian {
         throw new GuardianError('NO_MANIFEST', 'Manifest was replaced during blind acceptance; report dropped.')
       state.acceptance = validateAcceptanceReport(report)
     })
+  }
+
+  isAcceptanceRunning(root: string): boolean { return this.audits.has(root) }
+
+  /** Stops the running blind acceptance; false when none is running. */
+  stopAcceptance(root: string): boolean {
+    const audit = this.audits.get(root)
+    audit?.abort()
+    return audit !== undefined
+  }
+
+  /** One blind acceptance per project at a time; `stop` aborts when the user stops it. */
+  async withAcceptance<T>(root: string, run: (stop: AbortSignal) => Promise<T>): Promise<T> {
+    if (this.audits.has(root)) throw new GuardianError('ACCEPTANCE_RUNNING', 'Blind acceptance is already running for this project.')
+    const audit = new AbortController()
+    this.audits.set(root, audit)
+    this.notify(root)
+    try {
+      return await run(audit.signal)
+    } finally {
+      this.audits.delete(root)
+      this.notify(root)
+    }
   }
 
   /** Marks a task as having a live subagent in this process; cleared when its result is applied. */

@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import type { HttpHeaders, HttpReq, HttpRes, PluginCtx } from './dsh.js'
 import {
   checkRequestTrust, createAddRequirementHandler, createBlindAcceptHandler, createCancelRequirementHandler,
-  createConfirmDoneHandler, createEventsHandler, createInitHandler, createStateHandler, parseAuthority, registerHttp,
+  createConfirmDoneHandler, createEventsHandler, createInitHandler, createStateHandler, createStopAcceptHandler, parseAuthority, registerHttp,
 } from './http.js'
 import type { TaskRunner } from './orchestrator.js'
 import { RequirementGuardian } from './service.js'
@@ -143,7 +143,7 @@ test('state endpoint prefers the live DSH working directory over a stale learned
   assert.equal(moved.body.value.root, newRoot)
   assert.equal(moved.body.value.state.requirements[0].text, 'New')
   assert.deepEqual(Object.keys(routes).sort(), [
-    '/guardian/api/blind-accept', '/guardian/api/events', '/guardian/api/init', '/guardian/api/requirement',
+    '/guardian/api/blind-accept', '/guardian/api/blind-accept-stop', '/guardian/api/events', '/guardian/api/init', '/guardian/api/requirement',
     '/guardian/api/requirement-cancel', '/guardian/api/requirement-done', '/guardian/api/state',
   ])
 })
@@ -786,6 +786,26 @@ test('sidebar mutation handlers initialize the manifest, add requirements and co
   assert.equal(second.status, 200)
   const finalIds = (await guardian.status(root))?.requirements.map((r) => r.id)
   assert.deepEqual(finalIds, ['R01', 'R02', 'R03', 'R04', 'R05'])
+})
+
+test('a running blind acceptance is visible in the state, refuses a second start and can be stopped', async () => {
+  const guardian = new RequirementGuardian()
+  const root = await mkdtemp(join(tmpdir(), 'guardian-http-stop-'))
+  guardian.rememberSession('s', root)
+  await guardian.init(root, '1. First')
+  const runner = { audit: async () => ({ childId: 'a', result: new Promise(() => undefined) }) } as unknown as TaskRunner
+  const accept = createBlindAcceptHandler(guardian, runner, () => ({ session: { id: 's' } }))
+  const post = (handler: typeof accept, path: string) => call(handler, path, 'POST', { host: 'localhost' }, { session: 's' })
+  const first = post(accept, '/guardian/api/blind-accept')
+  while (!guardian.isAcceptanceRunning(root)) await new Promise((resolve) => setImmediate(resolve))
+  const state = await call(createStateHandler(guardian), '/guardian/api/state?session=s')
+  assert.equal(state.body.value.acceptanceRunning, true)
+  const second = await post(accept, '/guardian/api/blind-accept')
+  assert.deepEqual([second.status, second.body.error.code], [409, 'ACCEPTANCE_RUNNING'])
+  const stop = await post(createStopAcceptHandler(guardian), '/guardian/api/blind-accept-stop')
+  assert.equal(stop.body.value.stopped, true)
+  const stopped = await first
+  assert.deepEqual([stopped.status, stopped.body.error.code], [409, 'ACCEPTANCE_STOPPED'])
 })
 
 test('blind acceptance handler runs only for a live agent session and stores the report', async () => {

@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process'
 import test, { type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { access, mkdir, mkdtemp, readFile, readdir, rm, utimes, writeFile } from 'node:fs/promises'
@@ -174,7 +175,7 @@ test('old live lock is never reclaimed by mtime age', async (t) => {
     withProjectLock(root, async () => { ran = true }, { timeoutMs: 80, retryMs: 10 }),
     'STATE_LOCKED',
   )
-  assert.match(error.message, /never reclaimed automatically by file age or PID/)
+  assert.match(error.message, /only when its owner process on this machine is gone, never by file age/)
   assert.equal(ran, false)
   const record = await readLockRecord(root)
   assert.equal(record.token, 'live-owner')
@@ -182,7 +183,7 @@ test('old live lock is never reclaimed by mtime age', async (t) => {
   await assertMissing(`${lockPath}.reclaim`)
 })
 
-test('well-formed lock with a dead owner PID is not reclaimed by PID', async (t) => {
+test('a lock with a dead PID but no matching host is not reclaimed', async (t) => {
   const root = await setup(t)
   const lockPath = lockPathFor(root)
   await writeLockRecord(root, freshRecord('dead-owner', 2, 2_147_483_647))
@@ -196,6 +197,26 @@ test('well-formed lock with a dead owner PID is not reclaimed by PID', async (t)
   const record = await readLockRecord(root)
   assert.equal(record.token, 'dead-owner')
   assert.equal(record.fence, 2)
+})
+
+test('a lock left by a crashed process on this machine is recovered, also by concurrent writers', async (t) => {
+  const root = await setup(t)
+  const lockModule = new URL('./lock.js', import.meta.url).href
+  // A real crash: the child exits while holding the lock.
+  const child = spawnSync(process.execPath, ['--input-type=module', '-e',
+    `const { withProjectLock } = await import(${JSON.stringify(lockModule)}); await withProjectLock(${JSON.stringify(root)}, () => process.exit(7))`])
+  assert.equal(child.status, 7)
+  const orphan = await readLockRecord(root)
+  assert.equal(orphan.pid, child.pid)
+
+  const fences: number[] = []
+  await Promise.all(Array.from({ length: 4 }, () => withProjectLock(root, async () => {
+    fences.push(Number((await readLockRecord(root)).fence))
+  }, { retryMs: 2, timeoutMs: 5_000 })))
+  assert.equal(new Set(fences).size, 4)
+  assert.ok(Math.min(...fences) > Number(orphan.fence))
+  await assertMissing(lockPathFor(root))
+  await assertMissing(`${lockPathFor(root)}.reclaim`)
 })
 
 test('explicit takeover replaces a foreign lock with fence + 1', async (t) => {

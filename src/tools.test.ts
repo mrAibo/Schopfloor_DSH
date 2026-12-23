@@ -214,7 +214,7 @@ test('apply registers all eight tools and provides ctx.requirementGuardian', () 
   assert.deepEqual(routes, [
     '/guardian/api/state', '/guardian/api/events',
     '/guardian/api/init', '/guardian/api/requirement', '/guardian/api/requirement-done',
-    '/guardian/api/requirement-cancel', '/guardian/api/blind-accept',
+    '/guardian/api/requirement-cancel', '/guardian/api/blind-accept', '/guardian/api/blind-accept-stop',
   ])
   assert.ok(inject.includes('subagents'))
 })

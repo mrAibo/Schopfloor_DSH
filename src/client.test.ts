@@ -3,6 +3,136 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { runInNewContext } from 'node:vm'
 
+/** Loads client.js with a minimal React and returns helpers to render the tab and the header action. */
+async function loadClient() {
+  const source = await readFile(new URL('../client.js', import.meta.url), 'utf8')
+  let plugin: any
+  let instance: any
+  const env = {
+    streams: [] as any[], prompts: [] as any[], calls: [] as Array<{ url: string; body: any }>,
+    opened: [] as Array<[string, string]>, focused: [] as string[],
+    /** Answer of the next POST; tests replace it to simulate failures or a slow request. */
+    respond: async (_url: string): Promise<any> => ({ ok: true, json: async () => ({ ok: true, value: {} }) }),
+  }
+  const React = {
+    createElement(type: unknown, props: any, ...children: any[]) {
+      return { type, props: { ...(props || {}), children: children.length <= 1 ? children[0] : children } }
+    },
+    useState: (init: unknown) => instance.useState(init),
+    useReducer: (reducer: any, init: unknown) => instance.useReducer(reducer, init),
+    useEffect: (effect: () => unknown, deps: unknown[]) => instance.useEffect(effect, deps),
+  }
+  runInNewContext(source, {
+    window: {
+      __ModuleLoader__: { load(definition: unknown) { plugin = definition } },
+      matchMedia: () => ({ matches: true }),
+    },
+    navigator: { language: 'en' },
+    EventSource: class {
+      onmessage: unknown
+      constructor(public url: string) { env.streams.push(this) }
+      close() {}
+    },
+    fetch: async (url: string, init: any) => {
+      env.calls.push({ url, body: JSON.parse(init.body) })
+      return env.respond(url)
+    },
+    // A running task schedules a one-second clock tick; it must not keep the test process alive.
+    setTimeout: (fn: () => void, ms: number) => setTimeout(fn, ms).unref(),
+    clearTimeout,
+  })
+  const slots: Record<string, (props: Record<string, unknown>) => any> = {}
+  const tabs: Array<{ id: string; kind: string; session: string }> = []
+  const sidebarRight = {
+    tabsIn: (id: string) => tabs.filter((tab) => tab.session === id),
+    openTabIn(id: string, kind: string) { env.opened.push([id, kind]); tabs.push({ id: 'tab-1', kind, session: id }) },
+    focus(id: string) { env.focused.push(id) },
+  }
+  plugin.factory(() => React).apply({
+    inject(_names: string[], callback: (injected: { get(name: string): unknown }) => unknown) {
+      callback({ get: (name) => (name === 'sidebarRight' ? sidebarRight : { register: () => () => {} }) })
+    },
+    slots: {
+      inject(_name: string, callback: () => unknown) { callback() },
+      register(spec: { name: string }, renderer: (props: Record<string, unknown>) => any) {
+        slots[spec.name] = renderer
+        return () => {}
+      },
+    },
+    sessions: {
+      binding: () => ({ session: { prompt: async (...args: any[]) => { env.prompts.push(args); return { ok: true } } } }),
+    },
+  })
+
+  const mount = (root: any) => {
+    let index = 0
+    const states: any[] = []
+    const deps: any[] = []
+    let effects: Array<{ fn: () => unknown; deps: unknown[] }> = []
+    let tree: any
+    const slot = (init: unknown, next: (current: any, action: any) => any) => {
+      const i = index++
+      if (!(i in states)) states[i] = init
+      return [states[i], (action: any) => { states[i] = next(states[i], action); render() }]
+    }
+    const api = {
+      useState: (init: unknown) => slot(init, (current, value) => (typeof value === 'function' ? value(current) : value)),
+      useReducer: (reducer: (value: any, action: any) => any, init: unknown) => slot(init, reducer),
+      useEffect(fn: () => unknown, watch: unknown[]) { effects.push({ fn, deps: watch }) },
+    }
+    const render = () => {
+      index = 0
+      effects = []
+      instance = api
+      tree = root.type(root.props)
+      effects.forEach((effect, i) => {
+        const previous = deps[i]
+        if (previous && previous.deps.every((value: unknown, n: number) => Object.is(value, effect.deps[n]))) return
+        if (previous && typeof previous.cleanup === 'function') previous.cleanup()
+        deps[i] = { deps: effect.deps }
+        deps[i].cleanup = effect.fn()
+      })
+    }
+    render()
+    const nodes = (node: any): any[] => {
+      if (node === null || node === undefined || typeof node === 'boolean') return []
+      if (Array.isArray(node)) return node.flatMap(nodes)
+      return typeof node === 'object' ? [node, ...nodes(node.props.children)] : [node]
+    }
+    const text = (node: any = tree) => nodes(node).filter((n) => typeof n !== 'object').join('|')
+    const buttons = (label: string) => nodes(tree).filter((n) => n.type === 'button' && text(n).split('|').includes(label))
+    return {
+      tree: () => tree,
+      text,
+      all: (type: string) => nodes(tree).filter((n) => n.type === type),
+      has: (label: string) => buttons(label).length > 0,
+      button: (label: string) => buttons(label)[0],
+      async click(label: string) {
+        const target = buttons(label)[0]
+        assert.ok(target, `button "${label}" is not shown in: ${text()}`)
+        assert.notEqual(target.props.disabled, true, `button "${label}" is disabled`)
+        target.props.onClick()
+        await new Promise((resolve) => setImmediate(resolve))
+      },
+    }
+  }
+  const emit = (body: unknown) => env.streams.at(-1).onmessage({ data: JSON.stringify(body) })
+  return Object.assign(env, {
+    panel: () => mount(slots['sidebar.right.pane.tab']!({ sessionId: 'sess-42' })),
+    header: () => mount({ type: slots['conversation.session.header.actions'], props: { sessionId: 'sess-42' } }),
+    emit,
+    show: (state: Record<string, unknown> | null, extra: Record<string, unknown> = {}) => emit({
+      ok: true, value: { root: 'C:/repo', state: state && { tasks: [], acceptance: null, ...state }, ...extra },
+    }),
+  })
+}
+
+const req = (id: string, status: string) => ({ id, text: `Text of ${id}`, status })
+const task = (id: string, status: string, requirementIds: string[]) => ({
+  id, title: `Title of ${id}`, description: `Details of ${id}`, status, requirementIds,
+  createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
+})
+
 test('client passes sessionId from the slot props into the panel', async () => {
   const source = await readFile(new URL('../client.js', import.meta.url), 'utf8')
   let plugin: any
@@ -71,9 +201,10 @@ test('client passes sessionId from the slot props into the panel', async () => {
   await element.props.onDone('sess-42', 'R03')
   await element.props.onBlind('sess-42')
   await element.props.onCancel('sess-42', 'R03')
+  await element.props.onStopBlind('sess-42')
   assert.deepEqual(calls.map((call) => call.url), [
     '/guardian/api/init', '/guardian/api/requirement', '/guardian/api/requirement-done',
-    '/guardian/api/blind-accept', '/guardian/api/requirement-cancel',
+    '/guardian/api/blind-accept', '/guardian/api/requirement-cancel', '/guardian/api/blind-accept-stop',
   ])
   for (const call of calls) {
     assert.equal(call.init.method, 'POST')
@@ -86,381 +217,164 @@ test('client passes sessionId from the slot props into the panel', async () => {
   assert.deepEqual(JSON.parse(calls[4]!.init.body), { session: 'sess-42', id: 'R03' })
 })
 
-test('client streams via SSE, renders the full state and uses theme tokens', async () => {
+test('client streams via SSE and uses theme tokens', async () => {
   const source = await readFile(new URL('../client.js', import.meta.url), 'utf8')
   assert.match(source, /\/guardian\/api\/events/)
   assert.doesNotMatch(source, /\/guardian\/api\/state/)
   assert.doesNotMatch(source, /\bsetInterval\b/)
   assert.match(source, /__DSH_TRANSPORT__/)
+  assert.doesNotMatch(source, /borderColor:/)
   assert.match(source, /EventSource/)
-  assert.match(source, /acceptance\.report/)
-  assert.match(source, /x\.error/)
-  assert.match(source, /x\.summary/)
-  assert.match(source, /r\.note/)
+  assert.match(source, /width > 768px/)
   assert.match(source, /var\(--dsw-alias-/)
   assert.doesNotMatch(source, /#[0-9a-f]{3,8}\b/i)
   assert.doesNotMatch(source, /rgba?\(/)
 })
 
-test('client has compact and detailed views, expandable quotes, a task timer and two-column acceptance', async () => {
-  const source = await readFile(new URL('../client.js', import.meta.url), 'utf8')
-  assert.match(source, /useState\('compact'\)/)
-  assert.match(source, /mode === 'detailed'/)
-  assert.match(source, /expanded\[r\.id\]/)
-  assert.match(source, /blockquote/)
-  assert.match(source, /formatDuration\(now - started\)/)
-  assert.match(source, /evidence\.ok/)
-  assert.match(source, /evidence\.failures/)
-  assert.match(source, /verdictOf\(st\.acceptance\.report\)/)
-  assert.match(source, /emptySteps/)
-  assert.match(source, /setTimeout\(tick, 1000\)/)
+test('client continues the work with one button once requirements exist', async () => {
+  const client = await loadClient()
+  const panel = client.panel()
+  client.show({ requirements: [req('R01', 'open')] })
+  assert.ok(!panel.has('Start Schopfloor'))
+  await panel.click('Continue')
+  assert.equal(client.prompts.length, 1)
+  assert.equal(client.prompts[0][0][0].type, 'text')
+  assert.equal(client.prompts[0][0][0].text, '/schopfloor')
+  assert.equal(client.prompts[0][1], 'queue')
 })
 
-test('client start button sends /schopfloor through the current session', async () => {
-  const source = await readFile(new URL('../client.js', import.meta.url), 'utf8')
-  assert.match(source, /inject:\s*\['slots', 'sessions'\]/)
-  assert.match(source, /sessions\.binding\(sessionId\)/)
-  assert.match(source, /text:\s*'\/schopfloor'/)
-  assert.match(source, /'queue'/)
-  assert.match(source, /onStart: startSkill/)
-  assert.match(source, /t\.start/)
+test('client highlights continue while work remains and the review once everything is done', async () => {
+  const client = await loadClient()
+  const panel = client.panel()
+  const strong = (label: string) => panel.button(label).props.style.fontWeight === 600
+  client.show({ requirements: [req('R01', 'done'), req('R02', 'open')] })
+  assert.deepEqual([strong('Continue'), strong('Blind acceptance')], [true, false])
+  client.show({ requirements: [req('R01', 'done'), req('R02', 'cancelled')] })
+  assert.deepEqual([strong('Continue'), strong('Blind acceptance')], [false, true])
 })
 
-test('client keeps the start control in the header when requirements exist', async () => {
-  const source = await readFile(new URL('../client.js', import.meta.url), 'utf8')
-  const button = source.indexOf('const startButton =')
-  const empty = source.indexOf('if (!st)')
-  const headerStart = source.indexOf('const header =')
-  const activeSection = source.indexOf('const activeSection =')
-  assert.ok(button > 0 && button < empty)
-  assert.ok(headerStart > empty && activeSection > headerStart)
-  const header = source.slice(headerStart, activeSection)
-  assert.match(header, /startButton/)
-  assert.match(header, /startErrorNote/)
+test('client progress leaves cancelled requirements out of the total', async () => {
+  const client = await loadClient()
+  const panel = client.panel()
+  client.show({ requirements: [req('R01', 'done'), req('R02', 'done'), req('R03', 'cancelled')] })
+  assert.match(panel.text(), /^2\/2\|100% · 1 cancelled/)
+  client.show({ requirements: [req('R01', 'cancelled')] })
+  assert.match(panel.text(), /^0\/0\|0% · 1 cancelled/)
 })
 
-test('client start button works after requirements are rendered', async () => {
-  const source = await readFile(new URL('../client.js', import.meta.url), 'utf8')
-  let plugin: any
-  let prompts: any[] = []
-  let lastSource: any
-  class FakeEventSource {
-    onmessage: ((event: { data: string }) => void) | undefined
-    constructor(public url: string) { lastSource = this }
-    close() {}
-  }
-
-  let instance: any
-  const React = {
-    createElement(type: unknown, props: any, ...children: any[]) {
-      return { type, props: { ...(props || {}), children: children.length <= 1 ? children[0] : children } }
-    },
-    useState(init: unknown) { return instance.useState(init) },
-    useReducer(reducer: (value: any, action: any) => any, init: unknown) { return instance.useReducer(reducer, init) },
-    useEffect(effect: () => unknown, deps: unknown[]) { instance.useEffect(effect, deps) },
-  }
-
-  const cloud = {
-    window: { __ModuleLoader__: { load(definition: unknown) { plugin = definition } } },
-    navigator: { language: 'en' },
-    EventSource: FakeEventSource,
-  }
-  runInNewContext(source, cloud)
-  const mod = plugin.factory((name: string) => {
-    if (name === 'react') return React
-    throw new Error(`unexpected module: ${name}`)
-  })
-  let renderSlot: ((props: Record<string, unknown>) => any) | undefined
-  const ctx = {
-    inject(_names: string[], callback: (injected: { get(name: string): { register(definition: unknown): () => void } }) => unknown) {
-      callback({ get: () => ({ register: () => () => {} }) })
-    },
-    slots: {
-      inject(_name: string, callback: () => unknown) { callback() },
-      register(spec: { name: string }, renderer: (props: Record<string, unknown>) => any) {
-        if (spec.name === 'sidebar.right.pane.tab') renderSlot = renderer
-        return () => {}
-      },
-    },
-    sessions: {
-      binding(id: string) {
-        assert.equal(id, 'sess-42')
-        return { session: { prompt: async (...args: any[]) => { prompts.push(args); return { ok: true } } } }
-      },
-    },
-  }
-  mod.apply(ctx)
-  assert.ok(renderSlot)
-  const panelElement = renderSlot!({ sessionId: 'sess-42' })
-
-  const mount = (root: any) => {
-    let stateIndex = 0
-    let depIndex = 0
-    const states: any[] = []
-    const reducers: any[] = []
-    const deps: any[] = []
-    let effects: Array<{ fn: () => unknown; deps: unknown[] }> = []
-    let tree: any
-    const api = {
-      useState(init: unknown) {
-        const i = stateIndex++
-        if (!(i in states)) states[i] = init
-        return [states[i], (value: any) => {
-          states[i] = typeof value === 'function' ? value(states[i]) : value
-          render()
-        }]
-      },
-      useReducer(reducer: (value: any, action: any) => any, init: unknown) {
-        const i = stateIndex++
-        if (!(i in reducers)) reducers[i] = init
-        return [reducers[i], (action: any) => {
-          reducers[i] = reducer(reducers[i], action)
-          render()
-        }]
-      },
-      useEffect(fn: () => unknown, watch: unknown[]) { effects.push({ fn, deps: watch }) },
-    }
-    const render = () => {
-      stateIndex = 0
-      effects = []
-      instance = api
-      tree = root.type(root.props)
-      depIndex = 0
-      for (const effect of effects) {
-        const i = depIndex++
-        const previous = deps[i]
-        const changed = !previous || previous.deps.length !== effect.deps.length
-          || previous.deps.some((value: unknown, index: number) => !Object.is(value, effect.deps[index]))
-        if (changed) {
-          if (previous && typeof previous.cleanup === 'function') previous.cleanup()
-          deps[i] = { deps: effect.deps, cleanup: effect.fn() }
-        }
-      }
-      return tree
-    }
-    return { render, tree: () => tree }
-  }
-
-  const runtime = mount(panelElement)
-  runtime.render()
-  assert.ok(lastSource)
-  lastSource.onmessage!({
-    data: JSON.stringify({
-      ok: true,
-      value: { root: 'C:/repo', state: {
-        requirements: [{ id: 'R01', text: 'One requirement', status: 'open' }],
-        tasks: [],
-        acceptance: null,
-      } },
-    }),
-  })
-
-  const findButton = (node: any, label: string): any => {
-    if (!node) return null
-    if (Array.isArray(node)) {
-      for (const child of node) {
-        const found = findButton(child, label)
-        if (found) return found
-      }
-      return null
-    }
-    if (node.type === 'button' && node.props && node.props.children === label) return node
-    return findButton(node.props && node.props.children, label)
-  }
-
-  const view = runtime.tree()
-  const start = findButton(view, 'Start Schopfloor')
-  assert.ok(start, 'Start Schopfloor should be present in the non-empty state')
-  assert.ok(findButton(view, 'Compact'))
-  assert.ok(findButton(view, 'Blind acceptance'))
-  assert.ok(findButton(view, 'Confirm done'))
-  assert.ok(findButton(view, 'Cancel'))
-  start.props.onClick()
-  await new Promise((resolve) => setImmediate(resolve))
-  assert.equal(prompts.length, 1)
-  assert.equal(prompts[0][0].length, 1)
-  assert.equal(prompts[0][0][0].type, 'text')
-  assert.equal(prompts[0][0][0].text, '/schopfloor')
-  assert.equal(prompts[0][1], 'queue')
+test('client shows row actions only in an expanded row and asks one question at a time', async () => {
+  const client = await loadClient()
+  const panel = client.panel()
+  client.show({ requirements: [req('R01', 'open'), req('R02', 'open'), req('R03', 'done')] })
+  assert.ok(!panel.has('Confirm done') && !panel.has('Cancel requirement'))
+  await panel.click('R03')
+  assert.ok(!panel.has('Cancel requirement'), 'a finished requirement has no actions')
+  await panel.click('R01')
+  await panel.click('Cancel requirement')
+  assert.ok(panel.has('Keep it') && !panel.has('Confirm done'))
+  await panel.click('R02')
+  await panel.click('Confirm done')
+  assert.ok(panel.has('Not yet') && !panel.has('Keep it'))
+  assert.equal(client.calls.length, 0, 'nothing is sent before the answer')
+  await panel.click('Confirm')
+  assert.deepEqual(client.calls, [{ url: '/guardian/api/requirement-done', body: { session: 'sess-42', id: 'R02' } }])
+  assert.ok(!panel.has('Not yet'))
 })
 
-test('client exposes explicit parse, add-requirement and confirm-done controls', async () => {
-  const source = await readFile(new URL('../client.js', import.meta.url), 'utf8')
-  assert.match(source, /onInit: initManifest/)
-  assert.match(source, /onAddRequirement: addRequirement/)
-  assert.match(source, /onDone: confirmDone/)
-  assert.match(source, /\/guardian\/api\/init/)
-  assert.match(source, /\/guardian\/api\/requirement-done/)
-  assert.match(source, /method: 'POST'/)
-  assert.match(source, /pastePlaceholder/)
-  assert.match(source, /t\.confirmDoneQuestion/)
-  assert.match(source, /setConfirming\(r\.id\)/)
-  assert.match(source, /t\.addRequirement/)
+test('client shows a requirement text once in the detailed view', async () => {
+  const client = await loadClient()
+  const panel = client.panel()
+  client.show({ requirements: [req('R01', 'open')] })
+  await panel.click('Detailed')
+  assert.equal(panel.text().split('Text of R01').length, 2)
+  assert.ok(panel.has('Confirm done'))
 })
 
-test('client exposes explicit blind-acceptance and cancel controls', async () => {
-  const source = await readFile(new URL('../client.js', import.meta.url), 'utf8')
-  assert.match(source, /onBlind: runBlindAcceptance/)
-  assert.match(source, /onCancel: cancelRequirement/)
-  assert.match(source, /\/guardian\/api\/blind-accept/)
-  assert.match(source, /\/guardian\/api\/requirement-cancel/)
-  assert.match(source, /t\.blind/)
-  assert.match(source, /t\.cancelRequirement/)
-  assert.match(source, /t\.confirmCancel/)
-  assert.match(source, /setCancelling\(r\.id\)/)
+test('client marks an in-progress requirement whose last task failed', async () => {
+  const client = await loadClient()
+  const panel = client.panel()
+  const requirements = [req('R01', 'in-progress')]
+  client.show({ requirements, tasks: [task('T01', 'failed', ['R01'])] })
+  assert.match(panel.text(), /needs attention: T01 failed/)
+  client.show({ requirements, tasks: [task('T01', 'failed', ['R01']), task('T02', 'running', ['R01'])] })
+  assert.doesNotMatch(panel.text(), /needs attention/)
+  client.show({ requirements, tasks: [task('T01', 'failed', ['R01']), task('T02', 'done', ['R01'])] })
+  assert.doesNotMatch(panel.text(), /needs attention/)
 })
 
-test('client exposes the header quick-open action, shared SSE and tab auto-restore', async () => {
-  const source = await readFile(new URL('../client.js', import.meta.url), 'utf8')
-  assert.match(source, /conversation\.session\.header\.actions/)
-  assert.match(source, /schopfloor-quick-open/)
-  assert.match(source, /openTabIn\(sessionId, 'schopfloor'\)/)
-  assert.match(source, /tabsIn\(/)
-  assert.match(source, /autoOpened/)
-  assert.match(source, /subscribeChannel\(session, setSnap\)/)
-  assert.match(source, /subscribeChannel\(sessionId, setSnap\)/)
-  assert.match(source, /width > 768px/)
-  assert.match(source, /quickOpen/)
-  assert.match(source, /working/)
-  assert.match(source, /inject:\s*\['slots', 'sessions'\]/)
+test('client tells a clean review, reported mismatches and a failed review apart', async () => {
+  const client = await loadClient()
+  const panel = client.panel()
+  const verdict = (acceptance: Record<string, unknown>) => {
+    client.show({ requirements: [req('R01', 'done')], acceptance: { at: '2026-01-01T00:00:00.000Z', ...acceptance } })
+    return ['Everything matches', 'Mismatches found', 'The review did not finish'].filter((label) => panel.text().includes(label))
+  }
+  assert.deepEqual(verdict({ report: 'No mismatches found.' }), ['Everything matches'])
+  assert.deepEqual(verdict({ report: 'No mismatches' }), ['Everything matches'])
+  assert.deepEqual(verdict({ report: '- Requirement 1 is missing' }), ['Mismatches found'])
+  assert.deepEqual(verdict({ report: 'No mismatches in login, but the export is missing' }), ['Mismatches found'])
+  assert.deepEqual(verdict({ report: 'Acceptance review failed: 429 RATE_LIMIT' }), ['The review did not finish'])
+  assert.deepEqual(verdict({ report: 'No output returned by acceptance reviewer.' }), ['The review did not finish'])
+  assert.deepEqual(verdict({ report: 'cut off', attempts: [{ classification: 'transient' }] }), ['The review did not finish'])
+  assert.deepEqual(verdict({
+    report: 'Deterministic evidence check: FAILED (1 failure(s)).', evidence: { ok: false, failures: [{ taskId: 'T01', message: 'missing' }] },
+  }), ['Mismatches found'])
 })
 
-test('client header action opens the tab once, shares one SSE stream and shows activity', async () => {
-  const source = await readFile(new URL('../client.js', import.meta.url), 'utf8')
-  let plugin: any
-  let lastSource: any
-  let sourceCount = 0
-  let instance: any
-  class FakeEventSource {
-    onmessage: ((event: { data: string }) => void) | undefined
-    constructor(public url: string) { sourceCount += 1; lastSource = this }
-    close() {}
-  }
-  const React = {
-    createElement(type: unknown, props: any, ...children: any[]) {
-      return { type, props: { ...(props || {}), children: children.length <= 1 ? children[0] : children } }
-    },
-    useState(init: unknown) { return instance.useState(init) },
-    useReducer(reducer: (value: any, action: any) => any, init: unknown) { return instance.useReducer(reducer, init) },
-    useEffect(effect: () => unknown, deps: unknown[]) { instance.useEffect(effect, deps) },
-  }
-  const cloud = {
-    window: {
-      __ModuleLoader__: { load(definition: unknown) { plugin = definition } },
-      matchMedia: () => ({ matches: true }),
-    },
-    navigator: { language: 'en' },
-    EventSource: FakeEventSource,
-  }
-  runInNewContext(source, cloud)
-  const mod = plugin.factory((name: string) => {
-    if (name === 'react') return React
-    throw new Error(`unexpected module: ${name}`)
-  })
-  let panelRender: ((props: Record<string, unknown>) => any) | undefined
-  let headerRender: ((props: Record<string, unknown>) => any) | undefined
-  const opened: Array<[string, string]> = []
-  const focused: string[] = []
-  const tabs: Array<{ id: string; kind: string; session: string }> = []
-  const sidebarRight = {
-    tabsIn(id: string) { return tabs.filter((tab) => tab.session === id) },
-    openTabIn(id: string, kind: string) { opened.push([id, kind]); tabs.push({ id: 'tab-1', kind, session: id }) },
-    focus(id: string) { focused.push(id) },
-  }
-  const ctx = {
-    inject(names: string[], callback: (injected: { get(name: string): unknown }) => unknown) {
-      const get = (name: string) => (name === 'sidebarRight' ? sidebarRight : { register: () => () => {} })
-      callback({ get })
-    },
-    slots: {
-      inject(_name: string, callback: () => unknown) { callback() },
-      register(spec: { name: string }, renderer: (props: Record<string, unknown>) => any) {
-        if (spec.name === 'sidebar.right.pane.tab') panelRender = renderer
-        if (spec.name === 'conversation.session.header.actions') headerRender = renderer
-        return () => {}
-      },
-    },
-    sessions: { binding: () => undefined },
-  }
-  mod.apply(ctx)
-  assert.ok(panelRender)
-  assert.ok(headerRender)
+test('client reports a damaged state file instead of offering an empty form, then recovers', async () => {
+  const client = await loadClient()
+  const panel = client.panel()
+  client.emit({ ok: false, error: { code: 'STATE_CORRUPT', message: 'State file is not valid JSON: C:/repo/.dsh/guardian-state.json' } })
+  assert.match(panel.text(), /The saved requirements cannot be read/)
+  assert.match(panel.text(), /guardian-state\.json/)
+  assert.equal(panel.all('textarea').length, 0)
+  client.show(null)
+  assert.match(panel.text(), /No requirements yet/)
+  assert.equal(panel.all('textarea').length, 1)
+})
 
-  const mount = (root: any) => {
-    let stateIndex = 0
-    let depIndex = 0
-    const states: any[] = []
-    const reducers: any[] = []
-    const deps: any[] = []
-    let effects: Array<{ fn: () => unknown; deps: unknown[] }> = []
-    let tree: any
-    const api = {
-      useState(init: unknown) {
-        const i = stateIndex++
-        if (!(i in states)) states[i] = init
-        return [states[i], (value: any) => {
-          states[i] = typeof value === 'function' ? value(states[i]) : value
-          render()
-        }]
-      },
-      useReducer(reducer: (value: any, action: any) => any, init: unknown) {
-        const i = stateIndex++
-        if (!(i in reducers)) reducers[i] = init
-        return [reducers[i], (action: any) => {
-          reducers[i] = reducer(reducers[i], action)
-          render()
-        }]
-      },
-      useEffect(fn: () => unknown, watch: unknown[]) { effects.push({ fn, deps: watch }) },
-    }
-    const render = () => {
-      stateIndex = 0
-      effects = []
-      instance = api
-      tree = root.type(root.props)
-      depIndex = 0
-      for (const effect of effects) {
-        const i = depIndex++
-        const previous = deps[i]
-        const changed = !previous || previous.deps.length !== effect.deps.length
-          || previous.deps.some((value: unknown, index: number) => !Object.is(value, effect.deps[index]))
-        if (changed) {
-          if (previous && typeof previous.cleanup === 'function') previous.cleanup()
-          deps[i] = { deps: effect.deps, cleanup: effect.fn() }
-        }
-      }
-      return tree
-    }
-    return { render, tree: () => tree }
-  }
+test('client replaces the review button with a stop button while a review runs', async () => {
+  const client = await loadClient()
+  const panel = client.panel()
+  const state = { requirements: [req('R01', 'done')] }
+  client.show(state, { acceptanceRunning: true })
+  assert.ok(!panel.has('Blind acceptance'))
+  await panel.click('Stop review')
+  assert.equal(client.calls[0]!.url, '/guardian/api/blind-accept-stop')
+  client.show(state)
+  client.respond = async () => ({ ok: false, json: async () => ({ ok: false, error: { code: 'ACCEPTANCE_STOPPED', message: 'stopped' } }) })
+  await panel.click('Blind acceptance')
+  assert.ok(!panel.text().includes('stopped'), 'a stopped review is not an error')
+  client.respond = async () => ({ ok: false, json: async () => ({ ok: false, error: { code: 'agent-unavailable', message: 'needs a live agent' } }) })
+  await panel.click('Blind acceptance')
+  assert.match(panel.text(), /needs a live agent/)
+})
 
-  const headerRuntime = mount({ type: headerRender, props: { sessionId: 'sess-42' } })
-  headerRuntime.render()
-  assert.deepEqual(opened, [['sess-42', 'schopfloor']])
-  assert.equal(sourceCount, 1)
-  let view = headerRuntime.tree()
-  assert.equal(view.type, 'button')
-  assert.equal(view.props.title, 'Open Schopfloor')
-  assert.equal(view.props.children[1].props.children, 'Schopfloor')
-  assert.equal(view.props.children[2], null)
+test('client opens the tab by itself only for unfinished requirements, once, over one shared stream', async () => {
+  const client = await loadClient()
+  const header = client.header()
+  client.show(null)
+  client.show({ requirements: [req('R01', 'done'), req('R02', 'cancelled')] })
+  assert.deepEqual(client.opened, [])
+  client.show({ requirements: [req('R01', 'open')] })
+  assert.deepEqual(client.opened, [['sess-42', 'schopfloor']])
+  client.panel()
+  assert.equal(client.streams.length, 1)
+  client.show({ requirements: [req('R01', 'done')] })
+  client.show({ requirements: [req('R01', 'open')] })
+  assert.equal(client.opened.length, 1)
+  await header.click('Schopfloor')
+  assert.deepEqual(client.focused, ['tab-1'])
+})
 
-  const panelRuntime = mount(panelRender!({ sessionId: 'sess-42' }))
-  panelRuntime.render()
-  assert.equal(sourceCount, 1)
-  lastSource.onmessage!({
-    data: JSON.stringify({
-      ok: true,
-      value: { root: 'C:/repo', state: {
-        requirements: [{ id: 'R01', text: 'One requirement', status: 'in-progress' }],
-        tasks: [],
-        acceptance: null,
-      } },
-    }),
-  })
-  view = headerRuntime.tree()
-  assert.equal(view.props.title, 'Schopfloor is working')
-  assert.equal(view.props.children[2].type, 'span')
-  view.props.onClick()
-  assert.deepEqual(focused, ['tab-1'])
-  assert.deepEqual(opened, [['sess-42', 'schopfloor']])
+test('client header shows activity only while a task or a review runs', async () => {
+  const client = await loadClient()
+  const header = client.header()
+  const title = () => header.tree().props.title
+  client.show({ requirements: [req('R01', 'in-progress')], tasks: [task('T01', 'failed', ['R01'])] })
+  assert.equal(title(), 'Open Schopfloor')
+  client.show({ requirements: [req('R01', 'in-progress')], tasks: [task('T01', 'running', ['R01'])] })
+  assert.equal(title(), 'Schopfloor is working')
+  client.show({ requirements: [req('R01', 'done')] }, { acceptanceRunning: true })
+  assert.equal(title(), 'Schopfloor is working')
 })

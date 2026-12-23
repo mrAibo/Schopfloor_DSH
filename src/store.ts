@@ -10,13 +10,13 @@ import { validateGuardianState } from './validation.js'
 export const STATE_RELATIVE_PATH = '.dsh/guardian-state.json'
 const ARCHIVE_DIR = '.dsh/guardian-archive'
 const RETRYABLE_RENAME_CODES: ReadonlySet<string> = new Set(['EPERM', 'EACCES', 'EBUSY'])
-const DEFAULT_RENAME_ATTEMPTS = 5
+const DEFAULT_RENAME_ATTEMPTS = 10
 const DEFAULT_RENAME_DELAY_MS = 25
 
 export interface StateStoreOptions {
   /** Замена нативного `fs.rename` (для детерминированных тестов). */
   rename?: (from: string, to: string) => Promise<void>
-  /** Всего попыток `rename`, включая первую (по умолчанию 5). */
+  /** Всего попыток `rename`, включая первую (по умолчанию 10). */
   renameAttempts?: number
   /** Базовая задержка между попытками в мс; растёт линейно (по умолчанию 25). */
   renameDelayMs?: number

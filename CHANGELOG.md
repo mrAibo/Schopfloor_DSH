@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Fixed: cancelled requirements no longer come back through blind acceptance. The reviewer is told they were withdrawn, and tasks that covered only cancelled requirements are left out of the evidence check.
+- Fixed: a lock left behind by a crashed process no longer blocks the project. It is taken over automatically when it was written on the same machine and its owner process is gone. Short-lived Windows file errors (`EPERM`, `EBUSY`) are retried.
+- Fixed: a finished task no longer turns into a failed one when its result cannot be written at once; saving is retried and the summary is kept.
+- Fixed: requirement lists are split correctly. Nested items stay with their parent, and headings, introductory lines ending with a colon and checkboxes are not turned into requirements.
+- Fixed: a damaged state file is reported in the tab with its path instead of looking like an empty project.
+- Fixed: only one blind acceptance runs per project at a time, and it can be stopped from the tab (`POST /guardian/api/blind-accept-stop`).
+- Changed the tab: three clear review verdicts (everything matches, mismatches found, the review did not finish), progress without cancelled requirements, a highlighted next step (Continue or Blind acceptance), row actions only in an expanded row with one question at a time, and "needs attention" for a requirement whose last task failed. The activity dot appears only while a task or a review runs, and the tab opens by itself only when unfinished requirements exist.
+- `guardian_status` progress no longer counts cancelled requirements in the total.
+- CI also runs on Windows.
 - `guardian_status` is compact by default to save context tokens: long requirement/task texts are clipped, non-running tasks are summarized by status, and the attempt journal is replaced by counts; `guardian_status({ detail: "full" })` returns the complete texts and every attempt record. `guardian_init` returns the compact status too. `guardian_add_tasks` now checks whether the tool call was aborted before each launch: tasks not yet started are skipped (`Task N not started: ...`) and no new subagents are launched after cancellation, while already started tasks are awaited and recorded. The sidebar tab now shows its own SVG icon via `guide[].icon` and the `sidebar.right.pane.tab.title` slot.
 - Added a compact **Schopfloor** quick-open button to the chat header through the `conversation.session.header.actions` slot: it opens or focuses the sidebar tab and shows an activity dot while a task is running or a requirement is in progress. When a session is restored after a DSH Desktop restart, the sidebar tab auto-opens once on desktop-width viewports (with a short retry), and the header button and the tab share a single SSE connection per session.
 - Added `guardian_add_tasks` for independent parallel tasks (up to 16 per batch, bounded by `limits.maxConcurrentTasks` with default 4 and monotonic 1..4 validation). It uses the same task contract and evidence gate as `guardian_add_task`, waits for all settled results and reports them in input order.

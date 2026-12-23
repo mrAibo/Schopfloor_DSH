@@ -6,9 +6,11 @@ on:
 
 jobs:
   check:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
+        os: [ubuntu-latest, windows-latest]
         node: [22, 24]
     steps:
       - uses: actions/checkout@v4
@@ -23,6 +25,7 @@ jobs:
       - name: Check package contents
         run: npm pack --dry-run
       - name: Smoke-test the packed plugin
+        if: runner.os == 'Linux'
         run: |
           npm pack --pack-destination "$RUNNER_TEMP"
           tarball=$(ls "$RUNNER_TEMP"/dsh-schopfloor-*.tgz | head -n 1)

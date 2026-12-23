@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { link, mkdir, open, readFile, rename, rm } from 'node:fs/promises'
+import { hostname } from 'node:os'
 import { dirname, join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { GuardianError } from './types.js'
@@ -19,19 +20,34 @@ export interface LockFileSystem {
   rm(path: string, options?: { force?: boolean }): Promise<void>
 }
 
+/**
+ * Windows briefly answers EPERM/EBUSY while an antivirus or another writer touches the file
+ * (also for a lock that is being deleted). Retry for about a second before failing closed.
+ */
+async function retryBusy<T>(run: () => Promise<T>): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await run()
+    } catch (error) {
+      if (process.platform !== 'win32' || attempt >= 10 || !isWindowsConflict(error)) throw error
+      await delay(20 * attempt)
+    }
+  }
+}
+
 export const defaultLockFileSystem: LockFileSystem = {
   mkdir: async (path, options) => { await mkdir(path, options) },
   open: async (path, flags) => {
-    const handle = await open(path, flags)
+    const handle = await retryBusy(() => open(path, flags))
     return {
       writeFile: (data, encoding) => handle.writeFile(data, encoding),
       close: () => handle.close(),
     }
   },
-  readFile: (path, encoding) => readFile(path, encoding),
-  rename: (from, to) => rename(from, to),
-  link: (existing, newPath) => link(existing, newPath),
-  rm: (path, options) => rm(path, options),
+  readFile: (path, encoding) => retryBusy(() => readFile(path, encoding)),
+  rename: (from, to) => retryBusy(() => rename(from, to)),
+  link: (existing, newPath) => retryBusy(() => link(existing, newPath)),
+  rm: (path, options) => retryBusy(() => rm(path, options)),
 }
 
 export interface LockOptions {
@@ -42,8 +58,8 @@ export interface LockOptions {
   /** Delay between acquisition attempts, in milliseconds (default 20ms). */
   retryMs?: number
   /**
-   * Explicit opt-in to take over a foreign, well-formed lock (default false). Without it a
-   * lock is never removed or taken over automatically, regardless of its age or owner PID.
+   * Explicit opt-in to take over a foreign, well-formed lock (default false). Without it only a
+   * lock whose owner process on this machine is gone is taken over, never one that is merely old.
    */
   takeover?: boolean
   /** Lifetime of the takeover ticket in milliseconds (default 15s). */
@@ -60,6 +76,8 @@ export interface ReleaseOptions {
 export interface LockRecord {
   version?: number
   pid?: number
+  /** Machine and platform of `pid`; a PID proves nothing elsewhere (WSL shares the Windows host name). */
+  host?: string
   token: string
   fence: number
   at?: string
@@ -82,6 +100,19 @@ const DEFAULT_TAKEOVER_TTL_MS = 15_000
 const TICKET_SUFFIX = '.reclaim'
 const FENCE_SUFFIX = '.fence'
 const WINDOWS_CONFLICT_CODES: ReadonlySet<string> = new Set(['EPERM', 'EBUSY', 'EACCES', 'ETXTBSY'])
+
+const HOST = `${process.platform}:${hostname()}`
+
+/** True only when the lock was written on this machine and its process no longer exists. */
+function ownerIsGone(record: LockRecord): boolean {
+  if (record.host !== HOST || record.pid === undefined || record.pid <= 0) return false
+  try {
+    process.kill(record.pid, 0)
+    return false
+  } catch (error) {
+    return errorCode(error) === 'ESRCH'
+  }
+}
 
 const errorCode = (error: unknown): string | undefined => {
   if (typeof error !== 'object' || error === null) return undefined
@@ -150,6 +181,7 @@ function parseLockRecord(raw: string): LockRecord | undefined {
   return {
     version: typeof record.version === 'number' ? record.version : undefined,
     pid: typeof record.pid === 'number' && Number.isInteger(record.pid) ? record.pid : undefined,
+    host: typeof record.host === 'string' ? record.host : undefined,
     token: record.token,
     fence: record.fence,
     at: typeof record.at === 'string' ? record.at : undefined,
@@ -318,6 +350,7 @@ async function tryCreateFresh(path: string, fs: LockFileSystem): Promise<LockHan
   const record: LockRecord = {
     version: 1,
     pid: process.pid,
+    host: HOST,
     token,
     fence,
     at: new Date().toISOString(),
@@ -413,7 +446,7 @@ async function takeover(
 
     tmp = await writeTempJson(
       path,
-      `${JSON.stringify({ version: 1, pid: process.pid, token, fence, at: new Date().toISOString() })}\n`,
+      `${JSON.stringify({ version: 1, pid: process.pid, host: HOST, token, fence, at: new Date().toISOString() })}\n`,
       fs,
       'write takeover lock',
     )
@@ -466,12 +499,23 @@ async function acquire(path: string, options: LockOptions): Promise<LockHandle> 
       const record = parseLockRecord(raw)
       if (!record) throw unreadableLockError(path)
       if (options.takeover) return await takeover(path, record, options, fs)
+      if (ownerIsGone(record)) {
+        try {
+          return await takeover(path, record, options, fs)
+        } catch (error) {
+          // Another writer is recovering the same orphan: wait for it like for any other lock.
+          const code = errorCode(error)
+          if (code !== 'STATE_LOCK_TAKEOVER_BUSY' && code !== 'STATE_LOCK_TAKEOVER_RACE') throw error
+          // Windows cannot replace a file while others keep opening it, so leave the winner room to finish.
+          await delay(100)
+        }
+      }
     }
     if (Date.now() >= deadline) {
       throw new GuardianError(
         'STATE_LOCKED',
-        `Timed out waiting for the state lock: ${path}. A lock is never reclaimed automatically by file age or PID; ` +
-        'a well-formed foreign lock requires an explicit takeover. If no other process is writing and the lock or ' +
+        `Timed out waiting for the state lock: ${path}. It is recovered automatically only when its owner process on this machine is gone, never by file age. ` +
+        'If no other process is writing and the lock or ' +
         `takeover ticket (${ticketPathFor(path)}) is orphaned, verify its owner and recover it manually.`,
       )
     }
@@ -513,8 +557,8 @@ export async function releaseProjectLock(root: string, token: string, options: R
 /**
  * Runs `fn` while holding an exclusive per-project file lock. The lock record is published
  * atomically (complete temp file hard-linked into place) and carries an owner PID, a unique
- * `token` and a monotonic `fence` >= 1. The lock is never treated as stale by age or PID;
- * taking over a foreign well-formed lock requires explicit `takeover: true`.
+ * `token` and a monotonic `fence` >= 1. The lock is never treated as stale by age;
+ * it is taken over only when its owner process on this machine is gone or with `takeover: true`.
  */
 export async function withProjectLock<T>(root: string, fn: () => Promise<T> | T, options: LockOptions = {}): Promise<T> {
   const path = lockPathFor(root)
