@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 — 2026-12-23
 
 - Fixed: cancelled requirements no longer come back through blind acceptance. The reviewer is told they were withdrawn, and tasks that covered only cancelled requirements are left out of the evidence check.
 - Fixed: a lock left behind by a crashed process no longer blocks the project. It is taken over automatically when it was written on the same machine and its owner process is gone. Short-lived Windows file errors (`EPERM`, `EBUSY`) are retried.
@@ -11,6 +11,11 @@
 - Changed the tab: three clear review verdicts (everything matches, mismatches found, the review did not finish), progress without cancelled requirements, a highlighted next step (Continue or Blind acceptance), row actions only in an expanded row with one question at a time, and "needs attention" for a requirement whose last task failed. The activity dot appears only while a task or a review runs, and the tab opens by itself only when unfinished requirements exist.
 - `guardian_status` progress no longer counts cancelled requirements in the total.
 - CI also runs on Windows.
+
+## 0.1.0 — 2026-12-19
+
+First release on npm.
+
 - `guardian_status` is compact by default to save context tokens: long requirement/task texts are clipped, non-running tasks are summarized by status, and the attempt journal is replaced by counts; `guardian_status({ detail: "full" })` returns the complete texts and every attempt record. `guardian_init` returns the compact status too. `guardian_add_tasks` now checks whether the tool call was aborted before each launch: tasks not yet started are skipped (`Task N not started: ...`) and no new subagents are launched after cancellation, while already started tasks are awaited and recorded. The sidebar tab now shows its own SVG icon via `guide[].icon` and the `sidebar.right.pane.tab.title` slot.
 - Added a compact **Schopfloor** quick-open button to the chat header through the `conversation.session.header.actions` slot: it opens or focuses the sidebar tab and shows an activity dot while a task is running or a requirement is in progress. When a session is restored after a DSH Desktop restart, the sidebar tab auto-opens once on desktop-width viewports (with a short retry), and the header button and the tab share a single SSE connection per session.
 - Added `guardian_add_tasks` for independent parallel tasks (up to 16 per batch, bounded by `limits.maxConcurrentTasks` with default 4 and monotonic 1..4 validation). It uses the same task contract and evidence gate as `guardian_add_task`, waits for all settled results and reports them in input order.
@@ -39,9 +44,7 @@
 - Windows: saving `.dsh/guardian-state.json` retries the atomic rename on `EPERM` / `EACCES` / `EBUSY`.
 - Packaging and CI: `docs/` is included in the npm package, `npm run check` also checks `client.js` syntax (`npm run check:client`), CI verifies package contents with `npm pack --dry-run`, and README / AGENTS.md / install-check were updated.
 
-## 0.1.0 — 2026-12-16
-
-First release.
+### Initial feature set
 
 - Numbered requirements manifest (`R01`, `R02`, ...) stored in `.dsh/guardian-state.json` inside the project; survives restarts.
 - Seven agent tools: `guardian_init`, `guardian_add_requirement`, `guardian_status`, `guardian_add_task`, `guardian_update_requirement`, `guardian_blind_accept`, `guardian_resume`.
