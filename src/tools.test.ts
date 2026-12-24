@@ -342,8 +342,9 @@ test('guardian_status shows the attempt journal and advisory budget without muta
   await call('guardian_add_task', { title: 'one', description: 'd', requirementIds: ['R01'] })
   const readState = async () => JSON.parse(await readFile(join(root, '.dsh', 'guardian-state.json'), 'utf8')) as any
   let before = await readState()
-  for (let attempt = 0; attempt < 500 && before.tasks[0].status === 'running'; attempt++) {
-    await new Promise((resolve) => setTimeout(resolve, 10))
+  for (let attempt = 0; attempt < 300 && before.tasks[0].status === 'running'; attempt++) {
+    // Windows refuses to replace a file while it is being read, so do not read in a tight loop.
+    await new Promise((resolve) => setTimeout(resolve, 50))
     before = await readState()
   }
   const compact = String(await call('guardian_status', {}))
