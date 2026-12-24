@@ -33,11 +33,18 @@ Naming note (2026-12-17): the plugin was first checked as `dsh-requirement-guard
 - A headless one-shot run on a disposable git project executed the full current flow: `guardian_init` created R01/R02; one `guardian_add_tasks` call started two independent tasks in parallel; both task subagents completed successfully and wrote their declared artifacts (`a.txt`, `b.txt`), passing the deterministic evidence gate; one batch `guardian_update_requirement` call marked both requirements done. `guardian_status` showed 2/2 requirements done, T01/T02 done, no active tasks, and attempt-journal entries with `classification: "ok"`, `fallback: false` and `slot: "primary"`.
 - The installed DSH Desktop package was synchronized from the working tree, but the running DSH Desktop process was not restarted, so the new server routes and sidebar actions in §4 have not been exercised in the running Desktop app.
 
+## 3b. Live web UI check — 2026-12-24
+
+- Environment: DSH 0.3.0-rc.2 taken from the installed DSH Desktop 0.16.0 and run as a separate web server with a temporary `DSH_HOME`; the running Desktop app was not touched. No real model: first no credentials, then a local stub that accepts the request and never answers.
+- `dsh plugin --profile web add <file.tgz>` succeeded. Without sign-in all eight `/guardian/api/*` routes answered `401`.
+- In the signed-in tab, **Create list**, **+ Add requirement**, **Confirm done**, **Cancel requirement** and **Continue** worked, a requirement added by a direct API request appeared in the tab by itself, and state and tab came back after a server restart. **Blind acceptance** without credentials reported `MISSING_CREDENTIAL`.
+- **Stop review** first left the reviewer's model request open (fixed: the reviewer activation is now disposed). With the fix the stub saw the request closed on stop, twice in a row, and a new review could start.
+
 ## 4. Not verified
 
 - The cancellation dialog (its tool flow is covered by unit tests).
-- End-to-end invocation of the Skill from the agent's list (it was listed after install, not invoked); SSE updates in the renamed tab after the DSH Desktop restart (the tab opening and state load were checked). Covered by unit tests and mocks otherwise.
-- The sidebar **Parse requirements**, **+ Add requirement**, **Confirm done**, **Cancel** and **Blind acceptance** actions, and the **Start Schopfloor** button (HTTP handler tests and client tests only in the Desktop app).
+- End-to-end invocation of the Skill from the agent's list (**Continue** loads it into the chat, but no model run followed).
+- A complete blind acceptance report and task subagents on DSH 0.3.0 with a real model; the current tab inside the DSH Desktop window itself.
 - The catalog entry against the upstream submission process was checked against its `contributing.md`, but the entry was not submitted.
 
 ## 5. No-git project root check — 2026-12-17

@@ -28,14 +28,14 @@ Verified live (details in [docs/install-check.md](docs/install-check.md)):
 - Headless DSH 0.2.2-rc.1: `guardian_init`, `guardian_blind_accept`, the `schopfloor-auditor` preset and its guard (the auditor's `write`, `pwsh` and `guardian_update_requirement` calls were rejected), and routing of `models.task` and `models.auditor` (each child recorded its own provider/model).
 - Headless DSH 0.2.2-rc.1 (2026-12-18): a task subagent run that completes successfully end-to-end; `guardian_add_tasks` ran two independent tasks in parallel, both passed the deterministic evidence gate, and one batch `guardian_update_requirement` call marked both requirements done. The attempt journal recorded `classification: "ok"` and `fallback: false`. Installing the packed `.tgz` with `dsh plugin --profile schopfloor-live add` activated the plugin in that profile.
 - DSH Desktop 0.2.3-alpha.4: opening the sidebar tab and SSE updates after `guardian_init` and `guardian_update_requirement` (checked before the rename, as Guardian). After the 2026-12-18 restart the renamed **Schopfloor** tab loaded the current manifest (13/13), switched between Compact and Detailed views, expanded the verbatim requirement text, and `guardian_add_tasks` was registered and callable.
+- DSH 0.3.0-rc.2 (2026-12-24, the DSH bundled with DSH Desktop 0.16.0, run as a separate web server with a temporary profile and no real model): installing the `.tgz` with `dsh plugin add`; `401` on every route without sign-in; opening the tab; **Create list**, **+ Add requirement**, **Confirm done**, **Cancel requirement**, **Continue** and **Blind acceptance** / **Stop review** (stopping closes the reviewer's model request); live updates; the tab reopening after a server restart.
 
 Not verified live (covered by unit tests and mocks unless noted):
 
 - The cancellation dialog.
 - End-to-end invocation of the bundled `schopfloor` Skill from the agent's skill list.
-- SSE updates in the renamed **Schopfloor** tab after the DSH Desktop restart (only opening the empty tab was checked).
-- The sidebar **Create list**, **+ Add requirement**, **Confirm done**, **Cancel requirement**, **Blind acceptance** / **Stop review** and **Start Schopfloor** / **Continue** actions, and the reworked tab layout as a whole (covered by HTTP handler tests, client tests and a local browser harness only).
-- The chat-header **Schopfloor** quick-open button, its active-work status dot, automatic reopening of the sidebar tab after a DSH Desktop restart, and the shared SSE connection between the header and the tab (covered by client tests only; they need an updated installed Desktop copy and a DSH Desktop restart).
+- A complete blind acceptance report and task subagents on DSH 0.3.0 with a real model.
+- Clicking **Start Schopfloor** in the empty state (it sends the same message as **Continue**), the chat-header **Schopfloor** quick-open button and its activity dot, and the current tab inside the DSH Desktop window itself (covered by client tests only).
 
 ## Installation
 
@@ -474,14 +474,13 @@ The result is stored in the acceptance record's `evidence` field when any task d
 
 In the DSH Web UI or DSH Desktop, open the right sidebar and choose **Schopfloor**. The tab shows, from top to bottom:
 
-- progress as `done/total` (cancelled requirements are not part of the total and are counted separately);
-- **Continue**, **Blind acceptance** and **+ Add requirement**. The next sensible step is highlighted: Continue while work remains, Blind acceptance once every requirement is done. While a review runs, **Stop review** replaces the review button;
-- active tasks with elapsed time;
-- every requirement. Click a row to read the full text and to reach **Confirm done** and **Cancel requirement**; both ask once more before anything changes. A requirement whose last task failed or was interrupted is marked "needs attention";
+- progress as `N of M done` with a count per status (cancelled requirements are not part of the total);
+- a card that says what is happening and what to do next, with **Continue** and **Blind acceptance**. The next sensible step is the filled button: Continue while work remains, Blind acceptance once every requirement is done. While tasks run, the card lists them with elapsed time; while a review runs, **Stop review** replaces the review button. A review older than the last requirement change no longer counts as the final check;
+- every requirement as a card with a coloured status, and **+ Add requirement** below the list. Click a card to read the full text and to reach **Confirm done** and **Cancel requirement**; both ask once more before anything changes. A requirement whose last task failed or was interrupted is marked "needs attention";
 - every task with its error or summary;
 - the last review with one of three verdicts: "Everything matches", "Mismatches found" or "The review did not finish" (for example a provider limit), plus the file check result.
 
-**Compact** and **Detailed** collapse or expand all rows. If the saved state file is damaged, the tab says so and names the file instead of looking like an empty project.
+**Compact** and **Detailed** above the requirements collapse or expand all cards. If the saved state file is damaged, the tab says so and names the file instead of looking like an empty project.
 
 The tab is bound to the current DSH session and resolves that session's project through DSH; after a DSH restart it finds the project without a new `guardian_*` call. If DSH cannot resolve the session, the plugin falls back to the session→project mapping learned from earlier `guardian_*` calls in that session; an explicit session never falls back to another project.
 

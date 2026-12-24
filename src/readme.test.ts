@@ -44,7 +44,7 @@ test('README documents Requirements and Verification status before Installation'
 
   assert.match(notVerifiedPart, /cancellation dialog/)
   assert.match(notVerifiedPart, /Skill/)
-  assert.match(notVerifiedPart, /SSE updates in the renamed/)
+  assert.match(verifiedPart, /0\.3\.0-rc\.2.*Stop review.*live updates/)
   assert.match(notVerifiedPart, /Start Schopfloor/)
   assert.doesNotMatch(notVerifiedPart, /task subagent run that completes successfully end-to-end/)
   assert.doesNotMatch(notVerifiedPart, /`dsh plugin add`/)

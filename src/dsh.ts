@@ -57,6 +57,8 @@ export interface SubagentStartFields {
 export interface SubagentActivationLike {
   childId: string
   result: Promise<SubagentResultLike>
+  /** DSH 0.2.3+: stops the child. The activation `signal` covers startup only. */
+  dispose?(): Promise<void>
 }
 export interface SubagentsLike {
   /** DSH 0.2.3+: task, parent and options are flat activation fields. */

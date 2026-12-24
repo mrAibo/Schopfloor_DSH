@@ -686,6 +686,7 @@ export function createSpawnRunner(
           }
         },
       )
+      if (role === 'auditor') disposeOnAbort(act, settled, exec.signal, log)
       const result = role === 'task' && activeTaskChildren
         ? settled.finally(() => { activeTaskChildren.remove(act.childId) })
         : settled
@@ -704,6 +705,18 @@ export function createSpawnRunner(
     run: (task, prompt, exec, cwd) => start('task', `${task.id} ${task.title}`, prompt, exec, 'parent', undefined, models.task, cwd),
     audit: (prompt, exec, cwd) => start('auditor', 'Blind acceptance', prompt, exec, 'caller', AUDITOR_PRESET, models.auditor, cwd),
   }
+}
+
+/** DSH ignores the activation signal once the child runs, so a stopped review must dispose it or it keeps spending tokens. */
+function disposeOnAbort(
+  act: SubagentActivationLike, settled: Promise<unknown>, signal: AbortSignal, log?: (message: string) => void,
+): void {
+  const dispose = (): void => {
+    act.dispose?.().catch((error) => log?.(`dsh-schopfloor: could not stop the auditor subagent: ${errorMessage(error)}`))
+  }
+  if (signal.aborted) return dispose()
+  signal.addEventListener('abort', dispose, { once: true })
+  void settled.then(() => signal.removeEventListener('abort', dispose))
 }
 
 /**

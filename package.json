@@ -1,6 +1,6 @@
 {
   "name": "dsh-schopfloor",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Schopfloor: a DeepSeek Harness plugin with a numbered requirements manifest, isolated subagent tasks, blind acceptance and a compact sidebar widget.",
   "repository": {
     "type": "git",
