@@ -27,10 +27,10 @@ window.__ModuleLoader__.load({
       en: {
         title: 'Schopfloor', desc: 'Requirements, tasks and acceptance progress',
         quickOpen: 'Open Schopfloor', working: 'Schopfloor is working',
-        progress: (n, m) => `${n}/${m}`, percent: (n) => `${n}%`,
+        progress: (n, m) => `${n} of ${m} done`, percent: (n) => `${n}%`,
         compact: 'Compact', detailed: 'Detailed', view: 'View',
-        reqs: 'Requirements', tasks: 'Tasks', active: 'Active tasks', none: 'No tasks yet',
-        acceptance: 'Blind acceptance', noAcceptance: 'Not reviewed yet',
+        reqs: 'Requirements', tasks: 'Tasks', active: 'Active tasks', none: 'No tasks yet. The agent creates them when it starts working.',
+        acceptance: 'Blind acceptance', noAcceptance: 'Not reviewed yet. When everything is done, a fresh reviewer compares the project with your requirements.',
         evidence: 'File check',
         evidencePass: 'Passed', evidenceFail: 'Failed',
         verdictPass: 'Everything matches', verdictFail: 'Mismatches found',
@@ -62,7 +62,6 @@ window.__ModuleLoader__.load({
         blindHint: 'A fresh reviewer compares the project with your original requirements.',
         stopBlind: 'Stop review',
         keep: 'Keep it',
-        cancelledCount: (n) => `${n} cancelled`,
         attention: 'needs attention',
         broken: 'The saved requirements cannot be read',
         brokenHint: 'Nothing was changed or deleted. Repair or remove the file below; this tab then updates by itself.',
@@ -74,14 +73,21 @@ window.__ModuleLoader__.load({
         error: 'No connection to DSH, retrying…',
         open: 'open', 'in-progress': 'in progress', done: 'done', cancelled: 'cancelled',
         running: 'running', failed: 'failed', interrupted: 'interrupted',
+        nextWork: 'Next step: continue the work', nextWorkHint: (n) => `Requirements left: ${n}. The agent takes over in this chat.`,
+        nextRunning: 'The agent is working', nextRunningHint: 'Progress updates by itself, there is nothing to do.',
+        nextReview: 'Everything is done. Next step: have it checked',
+        nextPassed: 'Finished and checked', nextPassedHint: 'The last review found no mismatches.',
+        nextFailed: 'The review found mismatches', nextFailedHint: 'Read the report below, ask the agent in the chat to fix it, then run the review again.',
+        nextNone: 'No active requirements', nextNoneHint: 'All of them are cancelled. Add a new one below.',
+        verdictNoneHint: 'This says nothing about your project. Check the model access or limit in DSH and run the review again.',
       },
       zh: {
         title: 'Schopfloor', desc: '需求、任务与验收进度',
         quickOpen: '打开 Schopfloor', working: 'Schopfloor 正在运行',
-        progress: (n, m) => `${n}/${m}`, percent: (n) => `${n}%`,
+        progress: (n, m) => `已完成 ${n}/${m}`, percent: (n) => `${n}%`,
         compact: '紧凑', detailed: '详细', view: '视图',
-        reqs: '需求', tasks: '任务', active: '进行中的任务', none: '暂无任务',
-        acceptance: '盲验收', noAcceptance: '尚未验收',
+        reqs: '需求', tasks: '任务', active: '进行中的任务', none: '暂无任务。代理开始工作后会创建任务。',
+        acceptance: '盲验收', noAcceptance: '尚未验收。全部完成后，全新的审查者会将项目与您的需求进行对比。',
         evidence: '文件检查',
         evidencePass: '通过', evidenceFail: '失败',
         verdictPass: '全部符合', verdictFail: '发现差异',
@@ -113,7 +119,6 @@ window.__ModuleLoader__.load({
         blindHint: '由全新的审查者将项目与原始需求进行对比。',
         stopBlind: '停止验收',
         keep: '保留',
-        cancelledCount: (n) => `已取消 ${n} 项`,
         attention: '需要处理',
         broken: '无法读取已保存的需求',
         brokenHint: '没有更改或删除任何内容。请修复或移除下面的文件，此标签页会自动更新。',
@@ -125,14 +130,21 @@ window.__ModuleLoader__.load({
         error: '与 DSH 的连接中断，正在重试…',
         open: '待办', 'in-progress': '进行中', done: '已完成', cancelled: '已取消',
         running: '运行中', failed: '失败', interrupted: '已中断',
+        nextWork: '下一步：继续工作', nextWorkHint: (n) => `剩余需求：${n}。代理会在当前对话中继续。`,
+        nextRunning: '代理正在工作', nextRunningHint: '进度会自动更新，无需操作。',
+        nextReview: '全部完成。下一步：进行验收',
+        nextPassed: '已完成并通过验收', nextPassedHint: '最近一次验收未发现差异。',
+        nextFailed: '验收发现差异', nextFailedHint: '请阅读下方报告，在对话中让代理修复，然后重新验收。',
+        nextNone: '没有有效需求', nextNoneHint: '所有需求均已取消。请在下方添加新需求。',
+        verdictNoneHint: '这并不代表项目有问题。请在 DSH 中检查模型访问权限或额度，然后重新验收。',
       },
       ru: {
         title: 'Schopfloor', desc: 'Требования, задачи и ход приёмки',
         quickOpen: 'Открыть Schopfloor', working: 'Schopfloor работает',
-        progress: (n, m) => `${n}/${m}`, percent: (n) => `${n}%`,
+        progress: (n, m) => `Готово ${n} из ${m}`, percent: (n) => `${n}%`,
         compact: 'Компактно', detailed: 'Подробно', view: 'Вид',
-        reqs: 'Требования', tasks: 'Задачи', active: 'Активные задачи', none: 'Задач пока нет',
-        acceptance: 'Слепая приёмка', noAcceptance: 'Приёмки ещё не было',
+        reqs: 'Требования', tasks: 'Задачи', active: 'Активные задачи', none: 'Задач пока нет. Агент создаст их, когда начнёт работу.',
+        acceptance: 'Слепая приёмка', noAcceptance: 'Приёмки ещё не было. Когда всё будет готово, новый проверяющий сравнит проект с вашими требованиями.',
         evidence: 'Проверка файлов',
         evidencePass: 'Пройдена', evidenceFail: 'Не пройдена',
         verdictPass: 'Всё сошлось', verdictFail: 'Есть расхождения',
@@ -164,7 +176,6 @@ window.__ModuleLoader__.load({
         blindHint: 'Новый проверяющий сравнит проект с вашими исходными требованиями.',
         stopBlind: 'Остановить приёмку',
         keep: 'Не снимать',
-        cancelledCount: (n) => `снято: ${n}`,
         attention: 'нужно внимание',
         broken: 'Не удаётся прочитать сохранённые требования',
         brokenHint: 'Ничего не изменено и не удалено. Исправьте или уберите файл, указанный ниже, и вкладка обновится сама.',
@@ -176,6 +187,13 @@ window.__ModuleLoader__.load({
         error: 'Нет связи с DSH, повторяю…',
         open: 'открыто', 'in-progress': 'в работе', done: 'готово', cancelled: 'снято',
         running: 'выполняется', failed: 'ошибка', interrupted: 'прервано',
+        nextWork: 'Следующий шаг: продолжить работу', nextWorkHint: (n) => `Осталось требований: ${n}. Агент продолжит в этом чате.`,
+        nextRunning: 'Агент работает', nextRunningHint: 'Ход работы обновляется сам, делать ничего не нужно.',
+        nextReview: 'Всё готово. Следующий шаг: проверить результат',
+        nextPassed: 'Готово и проверено', nextPassedHint: 'Последняя приёмка расхождений не нашла.',
+        nextFailed: 'Приёмка нашла расхождения', nextFailedHint: 'Прочитайте отчёт ниже, попросите агента в чате исправить и запустите приёмку снова.',
+        nextNone: 'Активных требований нет', nextNoneHint: 'Все сняты. Добавьте новое ниже.',
+        verdictNoneHint: 'О самом проекте это ничего не говорит. Проверьте в DSH доступ к модели или её лимит и запустите приёмку снова.',
       },
     }
 
@@ -183,22 +201,98 @@ window.__ModuleLoader__.load({
       open: 'var(--dsw-alias-label-tertiary)',
       'in-progress': 'var(--dsw-alias-state-business-primary)',
       done: 'var(--dsw-alias-state-success-primary)',
-      cancelled: 'var(--dsw-alias-state-idle-primary)',
+      cancelled: 'var(--dsw-alias-label-tertiary)',
       running: 'var(--dsw-alias-state-business-primary)',
-      failed: 'var(--dsw-alias-label-error)',
-      attention: 'var(--dsw-alias-label-error)',
-      interrupted: 'var(--dsw-alias-state-idle-primary)',
+      failed: 'var(--dsw-alias-state-error-primary)',
+      attention: 'var(--dsw-alias-state-warn-primary)',
+      interrupted: 'var(--dsw-alias-state-warn-primary)',
     }
 
-    const STATUS_ICON = {
-      open: '○',
-      'in-progress': '◐',
-      done: '✓',
-      cancelled: '–',
-      running: '◐',
-      failed: '!',
-      attention: '!',
-      interrupted: '‖',
+    // Strokes drawn inside the 16px status circle.
+    const STATUS_MARK = {
+      'in-progress': 'M8 5v3l2 1.5', done: 'M5 8.2l2 2 4-4.2', cancelled: 'M5.2 8h5.6',
+      failed: 'M8 4.8v3.8M8 11v.1', attention: 'M8 4.8v3.8M8 11v.1', interrupted: 'M6.6 5.8v4.4M9.4 5.8v4.4',
+    }
+
+    // Colours come from the DSH theme only, so the tab follows light and dark by itself.
+    // --c is the accent of a pill, card or icon; tints are mixed from it.
+    const CSS = `
+.sf-box{box-sizing:border-box;height:100%;overflow:auto;padding:14px 12px 20px;font-size:13px;line-height:1.45;color:var(--dsw-alias-label-primary)}
+.sf-box *{box-sizing:border-box}
+.sf-muted{color:var(--dsw-alias-label-secondary)}
+.sf-small{font-size:12px}
+.sf-long{white-space:pre-wrap;overflow-wrap:anywhere}
+.sf-num{font-variant-numeric:tabular-nums}
+.sf-err{color:var(--dsw-alias-state-error-primary);white-space:pre-wrap;overflow-wrap:anywhere}
+.sf-raw{margin-top:8px;padding:8px;border-radius:8px;background:var(--dsw-alias-interactive-bg-hover);font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere}
+.sf-mono{font-family:${MONO};font-size:11px}
+.sf-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.sf-card{border:1px solid var(--dsw-alias-border-l2);border-radius:12px;background:var(--dsw-alias-bg-layer-1);padding:12px;margin-top:8px}
+.sf-accent{border-color:color-mix(in srgb,var(--c) 40%,transparent);background:color-mix(in srgb,var(--c) 7%,var(--dsw-alias-bg-layer-1))}
+.sf-empty{border:1px dashed var(--dsw-alias-border-l4);border-radius:12px;padding:12px;margin-top:8px;color:var(--dsw-alias-label-secondary);text-align:center}
+.sf-title{font-size:15px;font-weight:600}
+.sf-section{display:flex;align-items:center;gap:8px;margin-top:20px}
+.sf-section h3{margin:0;font-size:13px;font-weight:600}
+.sf-count{padding:0 7px;border-radius:9px;background:var(--dsw-alias-interactive-bg-active);font-size:11px;line-height:18px;color:var(--dsw-alias-label-secondary)}
+.sf-push{margin-left:auto}
+.sf-pill{display:inline-flex;align-items:center;gap:5px;max-width:100%;padding:1px 8px;border-radius:10px;font-size:11px;font-weight:500;line-height:18px;background:color-mix(in srgb,var(--c) 14%,transparent);color:color-mix(in srgb,var(--c) 45%,var(--dsw-alias-label-primary))}
+.sf-pill::before{content:"";flex:none;width:6px;height:6px;border-radius:50%;background:var(--c)}
+.sf-bar{display:flex;gap:2px;height:8px;margin:8px 0 10px;border-radius:4px;overflow:hidden;background:var(--dsw-alias-interactive-bg-active)}
+.sf-bar>div{background:var(--c);transition:width .3s}
+.sf-btn{font:inherit;font-size:12px;font-weight:500;line-height:18px;padding:5px 12px;border-radius:8px;cursor:pointer;border:1px solid var(--dsw-alias-border-l3);background:transparent;color:var(--dsw-alias-label-primary)}
+.sf-btn:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover)}
+.sf-btn:disabled{opacity:.5;cursor:default}
+.sf-primary{border-color:transparent;font-weight:600;background:var(--dsw-alias-button-primary-fill);color:var(--dsw-alias-label-primary-inverted)}
+.sf-primary:hover:not(:disabled){background:var(--dsw-alias-button-primary-hover)}
+.sf-danger{border-color:transparent;color:var(--dsw-alias-state-error-primary)}
+.sf-danger:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover-danger)}
+.sf-grow{flex:1 1 auto}
+.sf-add{width:100%;margin-top:8px;border-style:dashed;color:var(--dsw-alias-label-secondary)}
+.sf-seg{display:inline-flex;padding:2px;border-radius:8px;background:var(--dsw-alias-interactive-bg-hover)}
+.sf-seg button{font:inherit;font-size:11px;line-height:16px;padding:2px 8px;border:0;border-radius:6px;cursor:pointer;background:transparent;color:var(--dsw-alias-label-secondary)}
+.sf-seg button[aria-pressed=true]{background:var(--dsw-alias-bg-layer-3);color:var(--dsw-alias-label-primary);font-weight:600;box-shadow:0 0 0 1px var(--dsw-alias-border-l2)}
+.sf-item{padding:0;overflow:hidden}
+.sf-head{font:inherit;display:flex;gap:10px;align-items:flex-start;width:100%;margin:0;padding:10px 12px;border:0;text-align:left;cursor:pointer;background:transparent;color:inherit}
+.sf-head:hover{background:var(--dsw-alias-interactive-bg-hover)}
+.sf-head>svg{flex:none;margin-top:1px}
+.sf-main{flex:1;min-width:0}
+.sf-text{display:block;overflow-wrap:anywhere}
+.sf-clamp{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.sf-meta{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:5px;font-size:11px;color:var(--dsw-alias-label-secondary)}
+.sf-off{color:var(--dsw-alias-label-secondary)}
+.sf-off.sf-cancelled{text-decoration:line-through}
+.sf-body{padding:4px 12px 12px 38px}
+.sf-body>*+*{margin-top:8px}
+.sf-chev{color:var(--dsw-alias-label-tertiary);transition:transform .15s}
+.sf-chev.sf-down{transform:rotate(90deg)}
+.sf-input{font:inherit;display:block;width:100%;min-height:64px;padding:8px 10px;border-radius:8px;border:1px solid var(--dsw-alias-border-l3);background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);resize:vertical}
+.sf-steps{list-style:none;margin:16px 0 0;padding:0}
+.sf-steps li{display:flex;gap:10px;margin-top:10px;color:var(--dsw-alias-label-secondary)}
+.sf-steps span{flex:none;width:20px;height:20px;border-radius:50%;text-align:center;font-size:11px;font-weight:600;line-height:20px;background:color-mix(in srgb,var(--c) 14%,transparent);color:color-mix(in srgb,var(--c) 60%,var(--dsw-alias-label-primary))}
+.sf-btn:focus-visible,.sf-seg button:focus-visible,.sf-input:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary);outline-offset:1px}
+.sf-head:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary);outline-offset:-2px;border-radius:12px}
+.sf-spin{animation:sf-spin 1s linear infinite}
+@keyframes sf-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.sf-spin{animation:none}.sf-bar>div,.sf-chev{transition:none}}
+`
+
+    /** 16px status circle: filled for finished states, outlined for the rest, turning while something runs. */
+    function statusIcon(status) {
+      const color = STATUS_COLOR[status] || STATUS_COLOR.open
+      if (status === 'running') {
+        return h('svg', { width: 16, height: 16, viewBox: '0 0 16 16', fill: 'none', className: 'sf-spin', 'aria-hidden': 'true' },
+          h('circle', { cx: 8, cy: 8, r: 6.5, stroke: color, strokeWidth: 2, opacity: 0.25 }),
+          h('path', { d: 'M8 1.5A6.5 6.5 0 0 1 14.5 8', stroke: color, strokeWidth: 2, strokeLinecap: 'round' }))
+      }
+      const filled = status === 'done' || status === 'failed'
+      return h('svg', { width: 16, height: 16, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': 'true' },
+        h('circle', { cx: 8, cy: 8, r: 6.75, stroke: color, strokeWidth: 1.5, fill: filled ? color : 'none' }),
+        STATUS_MARK[status]
+          ? h('path', {
+            d: STATUS_MARK[status], stroke: filled ? 'var(--dsw-alias-bg-layer-1)' : color,
+            strokeWidth: 1.6, strokeLinecap: 'round', strokeLinejoin: 'round',
+          })
+          : null)
     }
 
     /** Язык DSH (ctx.locale), иначе язык браузера; по умолчанию en. */
@@ -382,39 +476,15 @@ window.__ModuleLoader__.load({
       }, [anyRunning])
 
       const t = dict(locale)
-      const box = { padding: 12, fontSize: 13, color: 'var(--dsw-alias-label-primary)', overflow: 'auto', height: '100%', boxSizing: 'border-box', lineHeight: 1.4 }
-      const muted = { color: 'var(--dsw-alias-label-secondary)' }
-      const errStyle = { color: 'var(--dsw-alias-label-error)', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }
-      const buttonStyle = {
-        font: 'inherit', fontSize: 12, padding: '3px 8px', borderRadius: 6, cursor: 'pointer',
-        border: '1px solid var(--dsw-alias-border-l2)', background: 'transparent', color: 'var(--dsw-alias-label-secondary)',
-      }
-      // Always the full `border`: React resets the colour when `borderColor` disappears next to the shorthand.
-      const activeButtonStyle = { ...buttonStyle, color: 'var(--dsw-alias-label-primary)', border: '1px solid var(--dsw-alias-label-tertiary)' }
-      const primaryButtonStyle = {
-        ...buttonStyle, color: 'var(--dsw-alias-state-business-primary)',
-        border: '1px solid var(--dsw-alias-state-business-primary)', fontWeight: 600,
-      }
-      const plainButtonStyle = {
-        font: 'inherit', color: 'inherit', textAlign: 'left', background: 'transparent', border: 'none',
-        padding: 0, margin: 0, width: '100%', cursor: 'pointer', display: 'flex', gap: 6, alignItems: 'flex-start',
-      }
-      const sectionStyle = { marginTop: 14, marginBottom: 4, fontWeight: 600 }
-      const cardStyle = { border: '1px solid var(--dsw-alias-border-l2)', borderRadius: 8, padding: 8, marginTop: 8 }
-      const captionStyle = { ...muted, fontSize: 11, marginBottom: 3 }
-      const inputStyle = {
-        font: 'inherit', fontSize: 12, width: '100%', boxSizing: 'border-box', minHeight: 54, padding: '6px 8px',
-        borderRadius: 6, border: '1px solid var(--dsw-alias-border-l2)', background: 'transparent',
-        color: 'var(--dsw-alias-label-primary)', resize: 'vertical',
-      }
-      const rowStyle = { display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', marginTop: 6 }
-      const itemStyle = { padding: '6px 0', borderTop: '1px solid var(--dsw-alias-border-l2)' }
-      const detailStyle = { paddingLeft: 22, marginTop: 4 }
+      const accent = (color) => ({ '--c': color })
+      const blue = STATUS_COLOR.running
+      const frame = (...children) => h('div', { className: 'sf-box' },
+        h('style', { dangerouslySetInnerHTML: { __html: CSS } }), ...children)
+      const pill = (key, label, color) => h('span', { key, className: 'sf-pill', style: accent(color) }, label)
 
       const button = (key, label, onClick, options = {}) => h('button', {
         key, type: 'button', disabled: Boolean(options.disabled), title: options.title, onClick,
-        'aria-expanded': options.expanded, 'aria-pressed': options.pressed,
-        style: options.disabled ? { ...(options.style || buttonStyle), opacity: 0.6, cursor: 'default' } : (options.style || buttonStyle),
+        'aria-expanded': options.expanded, className: 'sf-btn' + (options.kind ? ' ' + options.kind : ''),
       }, label)
 
       /** Runs one user action: blocks a second click and shows its error; resolves to true on success. */
@@ -453,191 +523,203 @@ window.__ModuleLoader__.load({
         try { await onStart(session) } catch { throw new Error(t.startError) }
       }, t.startError)
 
-      const errorNote = actionError ? h('div', { role: 'alert', style: { ...errStyle, fontSize: 12, marginTop: 6 } }, actionError) : null
+      const errorNote = actionError ? h('div', { role: 'alert', className: 'sf-err sf-small', style: { marginTop: 8 } }, actionError) : null
       const connectionNote = snap.error
-        ? h('div', { role: 'status', style: { marginBottom: 10 } },
-          h('div', { style: { ...errStyle, fontWeight: 600 } }, snap.problem ? t.broken : t.error),
-          snap.problem ? h('div', { style: { ...muted, marginTop: 4 } }, t.brokenHint) : null,
-          snap.problem ? h('div', { style: { ...errStyle, fontFamily: MONO, fontSize: 11, marginTop: 6 } }, snap.problem) : null)
+        ? h('div', { role: 'status', className: 'sf-card sf-accent', style: { ...accent(STATUS_COLOR.failed), margin: '0 0 12px' } },
+          h('div', { style: { fontWeight: 600 } }, snap.problem ? t.broken : t.error),
+          snap.problem ? h('div', { className: 'sf-muted', style: { marginTop: 4 } }, t.brokenHint) : null,
+          snap.problem ? h('div', { className: 'sf-raw sf-mono' }, snap.problem) : null)
         : null
 
       if (!st) {
         // Never offer an empty form while the saved requirements merely cannot be read.
-        if (snap.error || !snap.loaded) return h('div', { style: box }, connectionNote || h('div', { style: muted }, t.connecting))
-        return h('div', { style: box },
-          h('div', { style: { fontWeight: 600, fontSize: 14, marginBottom: 6 } }, t.emptyTitle),
-          h('div', { style: muted }, t.empty),
+        if (snap.error || !snap.loaded) return frame(connectionNote || h('div', { className: 'sf-muted' }, t.connecting))
+        return frame(
+          h('div', { className: 'sf-title' }, t.emptyTitle),
+          h('div', { className: 'sf-muted', style: { marginTop: 4 } }, t.empty),
           onInit
-            ? h('div', { style: { marginTop: 10 } },
+            ? h('div', { style: { marginTop: 12 } },
               h('textarea', {
+                className: 'sf-input', style: { minHeight: 120 },
                 value: initText, placeholder: t.pastePlaceholder, 'aria-label': t.reqs,
-                onChange: (event) => setInitText(event.target.value), style: { ...inputStyle, minHeight: 96 },
+                onChange: (event) => setInitText(event.target.value),
               }),
-              h('div', { style: rowStyle },
-                button('parse', busy.init ? t.parsing : t.parse, parseRequirements, { disabled: busy.init || !initText.trim(), style: primaryButtonStyle }),
-                onStart ? button('start', busy.start ? t.starting : t.start, startSkill, { disabled: busy.start, title: t.startHint }) : null))
+              h('div', { className: 'sf-row', style: { marginTop: 8 } },
+                button('parse', busy.init ? t.parsing : t.parse, parseRequirements, { disabled: busy.init || !initText.trim(), kind: 'sf-primary sf-grow' }),
+                onStart ? button('start', busy.start ? t.starting : t.start, startSkill, { disabled: busy.start, title: t.startHint, kind: 'sf-grow' }) : null))
             : null,
           errorNote,
-          h('ol', { style: { ...muted, marginTop: 12, paddingLeft: 18 } },
-            t.emptySteps.map((step, index) => h('li', { key: index, style: { marginBottom: 3 } }, step))))
+          h('ol', { className: 'sf-steps' },
+            t.emptySteps.map((step, index) => h('li', { key: index },
+              h('span', { 'aria-hidden': 'true', style: accent(blue) }, index + 1), h('div', null, step)))))
       }
 
       const reqs = st.requirements || []
       const tasks = st.tasks || []
-      const done = reqs.filter((r) => r.status === 'done').length
-      const cancelled = reqs.filter((r) => r.status === 'cancelled').length
-      const total = reqs.length - cancelled
+      const count = (status) => reqs.filter((r) => r.status === status).length
+      const done = count('done')
+      const total = reqs.length - count('cancelled')
       const pct = total ? Math.round((done / total) * 100) : 0
       const allDone = total > 0 && done === total
       const reviewing = Boolean(busy.blind || snap.acceptanceRunning)
+      const report = st.acceptance
+      const verdict = report ? verdictOf(report) : undefined
+      // A review older than the last requirement change says nothing about the current state.
+      const fresh = report && !reqs.some((r) => r.updatedAt > report.at) ? verdict : undefined
       const isOpen = (id) => (id in expanded ? expanded[id] : mode === 'detailed')
       const toggle = (id) => setExpanded((previous) => ({ ...previous, [id]: !isOpen(id) }))
-      const icon = (status) => h('span', {
-        'aria-hidden': 'true', style: { flex: 'none', width: 16, color: STATUS_COLOR[status], fontWeight: 700 },
-      }, STATUS_ICON[status] || '•')
-      const itemHead = (id, status, open, title, meta) => h('button', {
-        type: 'button', 'aria-expanded': open, onClick: () => toggle(id), style: plainButtonStyle,
+      const itemHead = (id, status, open, title, label, extra) => h('button', {
+        type: 'button', 'aria-expanded': open, onClick: () => toggle(id), className: 'sf-head',
       },
-      icon(status),
-      h('span', { style: { flex: 'none', ...muted, fontVariantNumeric: 'tabular-nums' } }, id),
-      h('span', { style: { flex: 1, minWidth: 0 } },
+      statusIcon(status),
+      h('span', { className: 'sf-main' },
         h('span', {
-          style: open
-            ? { display: 'block', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }
-            : { display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' },
+          className: 'sf-text' + (open ? ' sf-long' : ' sf-clamp')
+            + (status === 'done' || status === 'cancelled' ? ` sf-off sf-${status}` : ''),
         }, title),
-        h('span', { style: { display: 'block', fontSize: 11, color: STATUS_COLOR[status] } }, meta)),
-      h('span', { 'aria-hidden': 'true', style: { flex: 'none', ...muted } }, open ? '▾' : '▸'))
-
-      // Continue while work remains; once every requirement is done the review is the next step.
-      const startButton = onStart
-        ? button('start', busy.start ? t.starting : t.resume, startSkill, {
-          disabled: busy.start, title: t.startHint, style: allDone ? buttonStyle : primaryButtonStyle,
-        })
-        : null
-      const blindButton = !onBlind ? null
-        : reviewing && onStopBlind
-          ? button('blind', t.stopBlind, () => act('stop', () => onStopBlind(session), t.blindError), { disabled: busy.stop })
-          : button('blind', t.blind, () => act('blind', () => onBlind(session), t.blindError), {
-            disabled: reviewing, title: t.blindHint, style: allDone ? primaryButtonStyle : buttonStyle,
-          })
-      const header = h('div', null,
-        h('div', { style: { display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: 8 } },
-          h('span', { style: { fontWeight: 600, fontSize: 18, fontVariantNumeric: 'tabular-nums' } }, t.progress(done, total)),
-          h('span', { style: { ...muted, fontSize: 11, flex: 1, whiteSpace: 'nowrap' } }, t.percent(pct) + (cancelled ? ' · ' + t.cancelledCount(cancelled) : '')),
-          h('div', { style: { display: 'flex', gap: 4 }, role: 'group', 'aria-label': t.view },
-            ['compact', 'detailed'].map((key) => button(key, t[key], () => { setMode(key); setExpanded({}) }, {
-              pressed: mode === key, style: mode === key ? activeButtonStyle : buttonStyle,
-            })))),
-        h('div', {
-          role: 'progressbar', 'aria-label': t.reqs, 'aria-valuenow': pct, 'aria-valuemin': 0, 'aria-valuemax': 100,
-          style: { height: 6, borderRadius: 3, background: 'var(--dsw-alias-border-l2)', margin: '6px 0 8px' },
-        }, h('div', { style: { width: pct + '%', height: '100%', borderRadius: 3, background: 'var(--dsw-alias-state-success-primary)' } })),
-        h('div', { style: rowStyle },
-          allDone ? [blindButton, startButton] : [startButton, blindButton],
-          onAddRequirement
-            ? button('add', t.addRequirement, () => setAddingOpen((open) => !open), { expanded: addingOpen, style: addingOpen ? activeButtonStyle : buttonStyle })
-            : null),
-        reviewing ? h('div', { role: 'status', style: { ...muted, fontSize: 12, marginTop: 6 } }, t.blinding) : null,
-        errorNote)
-      const addForm = addingOpen && onAddRequirement
-        ? h('div', { style: cardStyle },
-          h('textarea', {
-            value: addText, placeholder: t.addPlaceholder, 'aria-label': t.addRequirement,
-            onChange: (event) => setAddText(event.target.value), style: inputStyle,
-          }),
-          h('div', { style: rowStyle },
-            button('save', busy.add ? t.adding : t.add, addRequirement, { disabled: busy.add || !addText.trim(), style: primaryButtonStyle }),
-            button('close', t.close, () => { setAddingOpen(false); setAddText('') })))
-        : null
+        h('span', { className: 'sf-meta' },
+          h('span', { className: 'sf-num' }, id), pill('status', label, STATUS_COLOR[status] || STATUS_COLOR.open),
+          extra ? h('span', { className: 'sf-num' }, extra) : null)),
+      h('svg', {
+        width: 12, height: 12, viewBox: '0 0 12 12', fill: 'none', 'aria-hidden': 'true',
+        className: 'sf-chev' + (open ? ' sf-down' : ''), style: { marginTop: 3 },
+      }, h('path', { d: 'M4.5 2.5L8 6l-3.5 3.5', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round', strokeLinejoin: 'round' })))
+      const section = (title, amount, extra) => h('div', { className: 'sf-section' },
+        h('h3', null, title), amount ? h('span', { className: 'sf-count' }, amount) : null, extra)
 
       const elapsedOf = (task) => {
         const started = startedAt(task)
         return task.status === 'running' && started !== undefined ? formatDuration(now - started) : ''
       }
-      const activeSection = anyRunning
-        ? h('div', { style: cardStyle },
-          h('div', { style: captionStyle }, t.active),
-          tasks.filter((x) => x.status === 'running').map((x) => h('div', { key: x.id, style: { display: 'flex', gap: 6, padding: '2px 0' } },
-            icon(x.status),
-            h('span', { style: { flex: 1, minWidth: 0, overflowWrap: 'anywhere' } }, x.title,
-              h('span', { style: { ...muted, fontSize: 11, marginLeft: 6 } }, x.requirementIds.join(', '))),
-            h('span', { style: { flex: 'none', fontSize: 11, ...muted, fontVariantNumeric: 'tabular-nums' } }, elapsedOf(x)))))
+
+      const progress = h('div', null,
+        h('div', { className: 'sf-row' },
+          h('span', { className: 'sf-title sf-num' }, t.progress(done, total)),
+          h('span', { className: 'sf-muted sf-num sf-push' }, t.percent(pct))),
+        h('div', {
+          role: 'progressbar', 'aria-label': t.reqs, 'aria-valuenow': pct, 'aria-valuemin': 0, 'aria-valuemax': 100, className: 'sf-bar',
+        }, ['done', 'in-progress'].map((status) => (count(status)
+          ? h('div', { key: status, style: { ...accent(STATUS_COLOR[status]), width: (count(status) / total) * 100 + '%' } })
+          : null))),
+        h('div', { className: 'sf-row', style: { gap: 6 } },
+          ['done', 'in-progress', 'open', 'cancelled'].map((status) => (count(status)
+            ? pill(status, `${t[status]}: ${count(status)}`, STATUS_COLOR[status]) : null))))
+
+      // One card answers "what is happening and what do I do now"; its main button is the next step.
+      const next = reviewing ? { icon: 'running', title: t.blinding, hint: t.blindHint }
+        : anyRunning ? { icon: 'running', title: t.nextRunning, hint: t.nextRunningHint }
+          : total === 0 ? { icon: 'open', title: t.nextNone, hint: t.nextNoneHint }
+            : !allDone ? { icon: 'in-progress', title: t.nextWork, hint: t.nextWorkHint(total - done), main: 'start' }
+              : fresh === 'pass' ? { icon: 'done', title: t.nextPassed, hint: t.nextPassedHint }
+                : fresh === 'fail' ? { icon: 'failed', title: t.nextFailed, hint: t.nextFailedHint, main: 'blind' }
+                  : { icon: 'in-progress', title: t.nextReview, hint: t.blindHint, main: 'blind' }
+      const kind = (name) => (next.main === name ? 'sf-primary sf-grow' : 'sf-grow')
+      const startButton = onStart
+        ? button('start', busy.start ? t.starting : t.resume, startSkill, { disabled: busy.start, title: t.startHint, kind: kind('start') })
         : null
+      const blindButton = !onBlind ? null
+        : reviewing && onStopBlind
+          ? button('blind', t.stopBlind, () => act('stop', () => onStopBlind(session), t.blindError), { disabled: busy.stop, kind: 'sf-grow' })
+          : button('blind', t.blind, () => act('blind', () => onBlind(session), t.blindError), {
+            disabled: reviewing, title: t.blindHint, kind: kind('blind'),
+          })
+      const nextCard = h('div', { className: 'sf-card sf-accent', style: { ...accent(STATUS_COLOR[next.icon]), marginTop: 14 } },
+        h('div', { role: 'status', style: { display: 'flex', gap: 10 } },
+          h('span', { style: { flex: 'none', height: 16, marginTop: 1 } }, statusIcon(next.icon)),
+          h('div', { style: { minWidth: 0 } },
+            h('div', { style: { fontWeight: 600 } }, next.title),
+            h('div', { className: 'sf-muted sf-small', style: { marginTop: 2 } }, next.hint))),
+        anyRunning
+          ? h('div', { 'aria-label': t.active, role: 'group', style: { margin: '8px 0 0 26px' } },
+            tasks.filter((x) => x.status === 'running').map((x) => h('div', { key: x.id, className: 'sf-small', style: { display: 'flex', gap: 8, marginTop: 4 } },
+              h('span', { style: { flex: 1, minWidth: 0, overflowWrap: 'anywhere' } }, x.title),
+              h('span', { className: 'sf-muted sf-num' }, elapsedOf(x)))))
+          : null,
+        h('div', { className: 'sf-row', style: { marginTop: 12 } }, allDone ? [blindButton, startButton] : [startButton, blindButton]),
+        errorNote)
+
+      const viewSwitch = h('div', { className: 'sf-seg sf-push', role: 'group', 'aria-label': t.view },
+        ['compact', 'detailed'].map((key) => h('button', {
+          key, type: 'button', 'aria-pressed': mode === key, onClick: () => { setMode(key); setExpanded({}) },
+        }, t[key])))
+
+      const addForm = !onAddRequirement ? null
+        : addingOpen
+          ? h('div', { className: 'sf-card' },
+            h('textarea', {
+              className: 'sf-input', value: addText, placeholder: t.addPlaceholder, 'aria-label': t.addRequirement,
+              onChange: (event) => setAddText(event.target.value),
+            }),
+            h('div', { className: 'sf-row', style: { marginTop: 8 } },
+              button('save', busy.add ? t.adding : t.add, addRequirement, { disabled: busy.add || !addText.trim(), kind: 'sf-primary' }),
+              button('close', t.close, () => { setAddingOpen(false); setAddText('') })))
+          : button('add', t.addRequirement, () => setAddingOpen(true), { expanded: false, kind: 'sf-add' })
 
       const requirementRows = reqs.map((r) => {
         const open = isOpen(r.id)
         const stuck = stuckTask(r, tasks)
         const status = stuck ? 'attention' : r.status
-        const meta = stuck ? `${t.attention}: ${stuck.id} ${t[stuck.status]}` : t[r.status] || r.status
+        const label = stuck ? `${t.attention}: ${stuck.id} ${t[stuck.status]}` : t[r.status] || r.status
         const editable = r.status !== 'done' && r.status !== 'cancelled'
         const question = asking && asking.id === r.id ? asking.action : undefined
         const actions = !open || !editable ? null
           : question
-            ? h('div', { style: rowStyle },
-              h('span', { style: { fontSize: 12 } }, question === 'done' ? t.confirmDoneQuestion : t.cancelQuestion),
-              button('yes', question === 'done' ? t.confirm : t.confirmCancel, () => decide(r.id, question), { disabled: busy.decide, style: activeButtonStyle }),
-              button('no', question === 'done' ? t.notYet : t.keep, () => setAsking(null)))
-            : h('div', { style: rowStyle },
+            ? h('div', null,
+              h('div', { style: { fontWeight: 600 } }, question === 'done' ? t.confirmDoneQuestion : t.cancelQuestion),
+              h('div', { className: 'sf-row', style: { marginTop: 8 } },
+                button('yes', question === 'done' ? t.confirm : t.confirmCancel, () => decide(r.id, question), { disabled: busy.decide, kind: 'sf-primary' }),
+                button('no', question === 'done' ? t.notYet : t.keep, () => setAsking(null))))
+            : h('div', { className: 'sf-row' },
               onDone ? button('done', t.confirmDone, () => setAsking({ id: r.id, action: 'done' })) : null,
-              onCancel ? button('cancel', t.cancelRequirement, () => setAsking({ id: r.id, action: 'cancel' })) : null)
-        return h('div', { key: r.id, style: itemStyle },
-          itemHead(r.id, status, open, r.text, meta),
+              onCancel ? button('cancel', t.cancelRequirement, () => setAsking({ id: r.id, action: 'cancel' }), { kind: 'sf-danger' }) : null)
+        return h('div', { key: r.id, className: 'sf-card sf-item' },
+          itemHead(r.id, status, open, r.text, label),
           open && (r.note || actions)
-            ? h('div', { style: detailStyle },
-              r.note ? h('div', { style: { ...muted, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' } }, r.note) : null,
-              actions)
+            ? h('div', { className: 'sf-body' }, r.note ? h('div', { className: 'sf-muted sf-long' }, r.note) : null, actions)
             : null)
       })
 
       const taskRows = tasks.map((x) => {
         const open = isOpen(x.id)
-        const meta = [t[x.status] || x.status, elapsedOf(x), x.requirementIds.join(', ')].filter(Boolean).join(' · ')
-        const long = { ...muted, marginTop: 4, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }
-        return h('div', { key: x.id, style: itemStyle },
-          itemHead(x.id, x.status, open, x.title, meta),
+        const meta = [elapsedOf(x), x.requirementIds.join(', ')].filter(Boolean).join(' · ')
+        return h('div', { key: x.id, className: 'sf-card sf-item' },
+          itemHead(x.id, x.status, open, x.title, t[x.status] || x.status, meta),
           x.error || open
-            ? h('div', { style: detailStyle },
-              x.error
-                ? h('div', { style: open ? errStyle : { ...errStyle, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, x.error)
-                : null,
-              open ? h('div', { style: long }, x.description) : null,
-              open && x.summary ? h('div', { style: long }, x.summary) : null,
-              open && x.attempts && x.attempts.length ? h('div', { style: { ...captionStyle, marginTop: 4 } }, t.attempts(x.attempts.length)) : null)
+            ? h('div', { className: 'sf-body sf-small' },
+              x.error ? h('div', { className: 'sf-err' + (open ? '' : ' sf-clamp') }, x.error) : null,
+              open ? h('div', { className: 'sf-muted sf-long' }, x.description) : null,
+              open && x.summary ? h('div', { className: 'sf-raw' }, x.summary) : null,
+              open && x.attempts && x.attempts.length ? h('div', { className: 'sf-muted' }, t.attempts(x.attempts.length)) : null)
             : null)
       })
 
-      const good = 'var(--dsw-alias-state-success-primary)'
-      const bad = 'var(--dsw-alias-label-error)'
-      const report = st.acceptance
-      const verdict = report ? verdictOf(report) : undefined
-      const verdictLine = (label, color) => h('div', { style: { fontWeight: 600, color, marginBottom: 4 } }, label)
+      const verdictStatus = { pass: 'done', fail: 'failed', none: 'interrupted' }[verdict]
       const acceptance = report
-        ? h('div', { style: cardStyle },
-          h('div', { style: captionStyle }, formatTime(report.at)),
-          verdictLine(
-            verdict === 'pass' ? t.verdictPass : verdict === 'fail' ? t.verdictFail : t.verdictNone,
-            verdict === 'pass' ? good : verdict === 'fail' ? bad : 'var(--dsw-alias-label-secondary)'),
-          verdict === 'pass' ? null
-            : h('div', { style: { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontSize: 12 } }, report.report),
+        ? h('div', { className: 'sf-card sf-accent', style: accent(STATUS_COLOR[verdictStatus]) },
+          h('div', { style: { display: 'flex', gap: 10 } },
+            h('span', { style: { flex: 'none', height: 16, marginTop: 1 } }, statusIcon(verdictStatus)),
+            h('div', { style: { minWidth: 0 } },
+              h('div', { style: { fontWeight: 600 } }, verdict === 'pass' ? t.verdictPass : verdict === 'fail' ? t.verdictFail : t.verdictNone),
+              h('div', { className: 'sf-muted sf-small' }, formatTime(report.at)))),
+          verdict === 'none' ? h('div', { className: 'sf-small', style: { marginTop: 8 } }, t.verdictNoneHint) : null,
+          verdict === 'pass' ? null : h('div', { className: 'sf-raw' }, report.report),
           report.evidence
-            ? h('div', { style: { marginTop: 8 } },
-              h('div', { style: captionStyle }, t.evidence),
-              // The failures themselves are already part of the report text above.
-              verdictLine(report.evidence.ok ? t.evidencePass : t.evidenceFail, report.evidence.ok ? good : bad))
+            // The failures themselves are already part of the report text above.
+            ? h('div', { className: 'sf-row sf-small', style: { marginTop: 8 } }, h('span', { className: 'sf-muted' }, t.evidence),
+              pill('evidence', report.evidence.ok ? t.evidencePass : t.evidenceFail, report.evidence.ok ? STATUS_COLOR.done : STATUS_COLOR.failed))
             : null)
-        : h('div', { style: muted }, t.noAcceptance)
+        : h('div', { className: 'sf-empty' }, t.noAcceptance)
 
-      return h('div', { style: box },
+      return frame(
         connectionNote,
-        header,
-        addForm,
-        activeSection,
-        h('div', { style: sectionStyle }, t.reqs),
+        progress,
+        nextCard,
+        section(t.reqs, reqs.length, viewSwitch),
         requirementRows,
-        h('div', { style: sectionStyle }, t.tasks),
-        taskRows.length ? taskRows : h('div', { style: muted }, t.none),
-        h('div', { style: sectionStyle }, t.acceptance),
+        addForm,
+        section(t.tasks, tasks.length),
+        taskRows.length ? taskRows : h('div', { className: 'sf-empty' }, t.none),
+        section(t.acceptance),
         acceptance)
     }
 

@@ -227,6 +227,8 @@ test('client streams via SSE and uses theme tokens', async () => {
   assert.match(source, /EventSource/)
   assert.match(source, /width > 768px/)
   assert.match(source, /var\(--dsw-alias-/)
+  // DSH defines no such token; text that used it silently kept the normal colour.
+  assert.doesNotMatch(source, /--dsw-alias-label-error/)
   assert.doesNotMatch(source, /#[0-9a-f]{3,8}\b/i)
   assert.doesNotMatch(source, /rgba?\(/)
 })
@@ -246,7 +248,7 @@ test('client continues the work with one button once requirements exist', async 
 test('client highlights continue while work remains and the review once everything is done', async () => {
   const client = await loadClient()
   const panel = client.panel()
-  const strong = (label: string) => panel.button(label).props.style.fontWeight === 600
+  const strong = (label: string) => panel.button(label).props.className.includes('sf-primary')
   client.show({ requirements: [req('R01', 'done'), req('R02', 'open')] })
   assert.deepEqual([strong('Continue'), strong('Blind acceptance')], [true, false])
   client.show({ requirements: [req('R01', 'done'), req('R02', 'cancelled')] })
@@ -257,9 +259,31 @@ test('client progress leaves cancelled requirements out of the total', async () 
   const client = await loadClient()
   const panel = client.panel()
   client.show({ requirements: [req('R01', 'done'), req('R02', 'done'), req('R03', 'cancelled')] })
-  assert.match(panel.text(), /^2\/2\|100% · 1 cancelled/)
+  assert.match(panel.text(), /^2 of 2 done\|100%\|done: 2\|cancelled: 1\|/)
   client.show({ requirements: [req('R01', 'cancelled')] })
-  assert.match(panel.text(), /^0\/0\|0% · 1 cancelled/)
+  assert.match(panel.text(), /^0 of 0 done\|0%\|cancelled: 1\|/)
+})
+
+test('client names the next step for every state', async () => {
+  const client = await loadClient()
+  const panel = client.panel()
+  const at = '2026-01-02T00:00:00.000Z'
+  const finished = { ...req('R01', 'done'), updatedAt: '2026-01-01T00:00:00.000Z' }
+  const primary = () => ['Continue', 'Blind acceptance'].filter((label) => panel.button(label)?.props.className.includes('sf-primary'))
+  client.show({ requirements: [req('R01', 'open')], tasks: [task('T01', 'running', ['R01'])] })
+  assert.match(panel.text(), /The agent is working/)
+  assert.deepEqual(primary(), [])
+  client.show({ requirements: [req('R01', 'cancelled')] })
+  assert.match(panel.text(), /No active requirements/)
+  assert.deepEqual(primary(), [])
+  client.show({ requirements: [finished], acceptance: { at, report: 'No mismatches' } })
+  assert.match(panel.text(), /Finished and checked/)
+  assert.deepEqual(primary(), [])
+  client.show({ requirements: [finished], acceptance: { at, report: '- Missing export' } })
+  assert.match(panel.text(), /The review found mismatches/)
+  assert.deepEqual(primary(), ['Blind acceptance'])
+  client.show({ requirements: [{ ...finished, updatedAt: '2026-01-03T00:00:00.000Z' }], acceptance: { at, report: 'No mismatches' } })
+  assert.match(panel.text(), /have it checked/, 'a review older than the last change does not count')
 })
 
 test('client shows row actions only in an expanded row and asks one question at a time', async () => {

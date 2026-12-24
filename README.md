@@ -474,14 +474,13 @@ The result is stored in the acceptance record's `evidence` field when any task d
 
 In the DSH Web UI or DSH Desktop, open the right sidebar and choose **Schopfloor**. The tab shows, from top to bottom:
 
-- progress as `done/total` (cancelled requirements are not part of the total and are counted separately);
-- **Continue**, **Blind acceptance** and **+ Add requirement**. The next sensible step is highlighted: Continue while work remains, Blind acceptance once every requirement is done. While a review runs, **Stop review** replaces the review button;
-- active tasks with elapsed time;
-- every requirement. Click a row to read the full text and to reach **Confirm done** and **Cancel requirement**; both ask once more before anything changes. A requirement whose last task failed or was interrupted is marked "needs attention";
+- progress as `N of M done` with a count per status (cancelled requirements are not part of the total);
+- a card that says what is happening and what to do next, with **Continue** and **Blind acceptance**. The next sensible step is the filled button: Continue while work remains, Blind acceptance once every requirement is done. While tasks run, the card lists them with elapsed time; while a review runs, **Stop review** replaces the review button. A review older than the last requirement change no longer counts as the final check;
+- every requirement as a card with a coloured status, and **+ Add requirement** below the list. Click a card to read the full text and to reach **Confirm done** and **Cancel requirement**; both ask once more before anything changes. A requirement whose last task failed or was interrupted is marked "needs attention";
 - every task with its error or summary;
 - the last review with one of three verdicts: "Everything matches", "Mismatches found" or "The review did not finish" (for example a provider limit), plus the file check result.
 
-**Compact** and **Detailed** collapse or expand all rows. If the saved state file is damaged, the tab says so and names the file instead of looking like an empty project.
+**Compact** and **Detailed** above the requirements collapse or expand all cards. If the saved state file is damaged, the tab says so and names the file instead of looking like an empty project.
 
 The tab is bound to the current DSH session and resolves that session's project through DSH; after a DSH restart it finds the project without a new `guardian_*` call. If DSH cannot resolve the session, the plugin falls back to the session→project mapping learned from earlier `guardian_*` calls in that session; an explicit session never falls back to another project.
 
