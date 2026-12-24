@@ -680,7 +680,9 @@ test('apply registers the task tool guard only with limits.taskTools and restric
   assert.equal(guard!({ name: 'write', agent: { session: { id: 's1' } } }), undefined)
   assert.equal(guard!({ name: 'write' }), undefined)
   release({ output: [{ type: 'text', text: 'ok' }], stopReason: 'completed' })
-  await new Promise((resolve) => setTimeout(resolve, 60))
+  for (let attempt = 0; attempt < 500 && guard!({ name: 'write', agent: child }) !== undefined; attempt++) {
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  }
   assert.equal(guard!({ name: 'write', agent: child }), undefined)
 })
 

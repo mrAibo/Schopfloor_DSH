@@ -340,8 +340,12 @@ test('guardian_status shows the attempt journal and advisory budget without muta
   const call = (name: string, args: unknown) => tools.find((t) => t.name === name)!.execute(args as never, exec)
   await call('guardian_init', { text: '1. A' })
   await call('guardian_add_task', { title: 'one', description: 'd', requirementIds: ['R01'] })
-  await new Promise((resolve) => setTimeout(resolve, 60))
-  const before = JSON.parse(await readFile(join(root, '.dsh', 'guardian-state.json'), 'utf8')) as any
+  const readState = async () => JSON.parse(await readFile(join(root, '.dsh', 'guardian-state.json'), 'utf8')) as any
+  let before = await readState()
+  for (let attempt = 0; attempt < 500 && before.tasks[0].status === 'running'; attempt++) {
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    before = await readState()
+  }
   const compact = String(await call('guardian_status', {}))
   const full = String(await call('guardian_status', { detail: 'full' }))
   const after = JSON.parse(await readFile(join(root, '.dsh', 'guardian-state.json'), 'utf8')) as any

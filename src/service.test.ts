@@ -20,6 +20,14 @@ function fakeRunner() {
   return { runner, calls, finish: (r: RunResult) => finish(r) }
 }
 const settle = () => new Promise((r) => setTimeout(r, 150))
+/** Waits until every launched task has saved its result, however slow the disk is. */
+async function taskSaved(g: RequirementGuardian) {
+  const { live } = g as unknown as { live: Map<string, unknown> }
+  for (const start = Date.now(); live.size > 0;) {
+    assert.ok(Date.now() - start < 10_000, 'timed out waiting for the task result to be saved')
+    await new Promise((r) => setTimeout(r, 5))
+  }
+}
 
 test('init: creates R01.., refuses second init without replace and empty text', async () => {
   const g = new RequirementGuardian(), root = await tmp()
@@ -78,14 +86,14 @@ test('runner completion marks task done/failed and never touches requirement sta
   assert.match(f.calls[0]!.prompt, /A/)
   assert.doesNotMatch(f.calls[0]!.prompt, /\bB\b/) // чужое требование не попадает в промпт
   f.finish({ ok: true, text: 'built it' })
-  await settle()
+  await taskSaved(g)
   let s = (await g.status(root))!
   assert.equal(s.tasks[0]?.status, 'done')
   assert.equal(s.tasks[0]?.summary, 'built it')
   assert.equal(s.requirements[0]?.status, 'in-progress')
   await launchTask(g, f.runner, root, { title: 'two', description: 'd', requirementIds: ['R02'] }, exec)
   f.finish({ ok: false, text: '', error: 'boom' })
-  await settle()
+  await taskSaved(g)
   s = (await g.status(root))!
   assert.deepEqual([s.tasks[1]?.status, s.tasks[1]?.error], ['failed', 'boom'])
   assert.equal(s.requirements[1]?.status, 'in-progress')
@@ -192,7 +200,7 @@ test('late result of a subagent from a replaced manifest is dropped, not applied
   let t = (await g.status(root))!.tasks[0]!
   assert.deepEqual([t.title, t.status, t.summary], ['new', 'running', undefined])
   finishers['child-2']!({ ok: true, text: 'fresh result' })
-  await settle()
+  await taskSaved(g)
   t = (await g.status(root))!.tasks[0]!
   assert.deepEqual([t.status, t.summary], ['done', 'fresh result'])
 })
@@ -253,7 +261,7 @@ test('resume keeps a task running while its subagent is live in this process', a
   assert.equal(resumed?.state.tasks[0]?.status, 'running')
   assert.equal((await g.status(root))!.tasks[0]?.status, 'running')
   f.finish({ ok: true, text: 'finished' })
-  await settle()
+  await taskSaved(g)
   assert.equal((await g.status(root))!.tasks[0]?.status, 'done')
   assert.deepEqual((await g.resume(root))?.live, [])
 })
@@ -277,7 +285,7 @@ test('a transient failure to persist childId does not leave a finished task runn
   )
   assert.equal((await g.status(root))!.tasks[0]?.status, 'running')
   f.finish({ ok: true, text: 'finished anyway' })
-  await settle()
+  await taskSaved(g)
   const t = (await g.status(root))!.tasks[0]!
   assert.deepEqual([t.status, t.childId, t.summary], ['done', 'child-1', 'finished anyway'])
 })
@@ -365,7 +373,7 @@ test('addTask stores artifacts and acceptance; prompt carries them verbatim and 
     assert.ok(prompt.split('\n').includes(line), `prompt should contain exact line ${JSON.stringify(line)}`)
   }
   f.finish({ ok: true, text: 'done' })
-  await settle()
+  await taskSaved(g)
 })
 
 test('addTask without artifacts/acceptance does not write those keys', async () => {
@@ -477,7 +485,7 @@ test('runner completion path goes through the evidence gate and cannot mark done
     title: 'needs proof', description: 'd', requirementIds: ['R01'], artifacts: ['out/result.txt'],
   }, exec)
   f.finish({ ok: true, text: 'built it' })
-  await settle()
+  await taskSaved(g)
   let state = (await g.status(root))!
   assert.equal(state.tasks[0]?.status, 'failed')
   assert.equal(state.tasks[0]?.evidence?.ok, false)
@@ -498,7 +506,7 @@ test('runner completion path goes through the evidence gate and cannot mark done
   await mkdir(join(root, 'out'), { recursive: true })
   await writeFile(join(root, 'out', 'result.txt'), 'fresh proof', 'utf8')
   f.finish({ ok: true, text: 'second build' })
-  await settle()
+  await taskSaved(g)
   state = (await g.status(root))!
   const stored = state.tasks.find((t) => t.id === okTask.id)!
   assert.equal(stored.status, 'done')
@@ -682,7 +690,7 @@ test('legacy launch and blind acceptance without configured routes record a mini
   const running = await launchTask(g, f.runner, root, { title: 't', description: 'd', requirementIds: ['R01'] }, exec)
   assert.equal(running.status, 'running')
   f.finish({ ok: true, text: 'done' })
-  await settle()
+  await taskSaved(g)
   const finished = (await g.status(root))!.tasks[0]!
   assert.equal(finished.status, 'done')
   assert.equal(finished.attempts?.length, 1)
