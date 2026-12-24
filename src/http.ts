@@ -740,6 +740,7 @@ export function registerHttp(ctx: PluginCtx, guardian: RequirementGuardian, opti
     () => ctx.webServer.register({
       kind: 'exact',
       path: '/guardian/api/state',
+      auth: 'required',
       handler: createStateHandler(guardian, resolver, options),
     }),
     'dsh-schopfloor: /guardian/api/state',
@@ -748,6 +749,7 @@ export function registerHttp(ctx: PluginCtx, guardian: RequirementGuardian, opti
     () => ctx.webServer.register({
       kind: 'exact',
       path: '/guardian/api/events',
+      auth: 'required',
       handler: createEventsHandler(guardian, resolver, options),
     }),
     'dsh-schopfloor: /guardian/api/events',
@@ -756,6 +758,7 @@ export function registerHttp(ctx: PluginCtx, guardian: RequirementGuardian, opti
     () => ctx.webServer.register({
       kind: 'exact',
       path: '/guardian/api/init',
+      auth: 'required',
       handler: createInitHandler(guardian, resolver, options),
     }),
     'dsh-schopfloor: /guardian/api/init',
@@ -764,6 +767,7 @@ export function registerHttp(ctx: PluginCtx, guardian: RequirementGuardian, opti
     () => ctx.webServer.register({
       kind: 'exact',
       path: '/guardian/api/requirement',
+      auth: 'required',
       handler: createAddRequirementHandler(guardian, resolver, options),
     }),
     'dsh-schopfloor: /guardian/api/requirement',
@@ -772,6 +776,7 @@ export function registerHttp(ctx: PluginCtx, guardian: RequirementGuardian, opti
     () => ctx.webServer.register({
       kind: 'exact',
       path: '/guardian/api/requirement-done',
+      auth: 'required',
       handler: createConfirmDoneHandler(guardian, resolver, options),
     }),
     'dsh-schopfloor: /guardian/api/requirement-done',
@@ -780,6 +785,7 @@ export function registerHttp(ctx: PluginCtx, guardian: RequirementGuardian, opti
     () => ctx.webServer.register({
       kind: 'exact',
       path: '/guardian/api/requirement-cancel',
+      auth: 'required',
       handler: createCancelRequirementHandler(guardian, resolver, options),
     }),
     'dsh-schopfloor: /guardian/api/requirement-cancel',
@@ -788,6 +794,7 @@ export function registerHttp(ctx: PluginCtx, guardian: RequirementGuardian, opti
     () => ctx.webServer.register({
       kind: 'exact',
       path: '/guardian/api/blind-accept',
+      auth: 'required',
       handler: createBlindAcceptHandler(guardian, options.runner, liveAgent, resolver, options),
     }),
     'dsh-schopfloor: /guardian/api/blind-accept',
@@ -796,6 +803,7 @@ export function registerHttp(ctx: PluginCtx, guardian: RequirementGuardian, opti
     () => ctx.webServer.register({
       kind: 'exact',
       path: '/guardian/api/blind-accept-stop',
+      auth: 'required',
       handler: createStopAcceptHandler(guardian, resolver, options),
     }),
     'dsh-schopfloor: /guardian/api/blind-accept-stop',
