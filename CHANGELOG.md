@@ -1,11 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 — 2026-12-24
 
 - **Requires DSH >= 0.2.3** (was 0.2.2-rc.1). DSH 0.2.2 and the 0.2.3 alphas can no longer install new versions; use `dsh-schopfloor@0.2.0` there.
 - All eight HTTP routes are registered with `auth: 'required'`, so the DSH web server rejects unauthenticated requests before they reach the plugin. The Host/Origin/Sec-Fetch-Site check stays in place.
 - Fixed: **Stop review** now really stops the reviewer. Before, the tab reported the review as stopped while the reviewer subagent kept running and spending tokens.
 - Redesigned the tab: a card that names the next step, coloured status labels, requirements and tasks as cards, a progress bar with counts per status, and clearer empty and failed-review states. Colours still come from the DSH theme (light and dark).
+- The tab is now also available in German (before: English, Chinese and Russian).
 - Fixed: errors in the tab were never red, because the tab used a colour name that the DSH theme does not define.
 
 ## 0.2.0 — 2026-12-23

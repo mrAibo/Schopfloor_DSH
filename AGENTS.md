@@ -23,7 +23,7 @@ dsh --profile <имя> --dump-config               # слой плагина в�
 - `src/lock.ts` — межпроцессный lock состояния (`.dsh/guardian-state.lock`: token, монотонный fence в `.dsh/guardian-state.lock.fence`, takeover-ticket `.reclaim`), `src/validation.ts` — схема состояния и лимиты полей.
 - `src/orchestrator.ts` — задачи в субагентах и слепая приёмка, передача `maxDepth`/`agentPreset`/`agentOptions` в активацию, сборка и кэширование динамического preset задачи с `limits.taskTools` (клонирует базовый preset из `agentPresets` и добавляет guard-строку), отслеживание активных task-детей (`createActiveTaskChildren`) и guard-предикат `checkTaskTool`; `src/task-guard.ts` — экспортируемый плагин `dsh-schopfloor/task-tool-guard` для динамического preset; `src/gates.ts` — условия отмены и приёмки.
 - `src/auditor.ts` — guard прав аудитора; preset `schopfloor-auditor` объявлен строкой `preset-schopfloor-auditor` в `cordis.patch.yml`.
-- `client.js` — вкладка в `sidebar.right` (подписи en/zh/ru зашиты в файл); `src/http.ts` — HTTP-роуты для неё.
+- `client.js` — вкладка в `sidebar.right` (подписи en/de/zh/ru зашиты в файл); `src/http.ts` — HTTP-роуты для неё.
 - `cordis.patch.yml` + `skills/schopfloor/` — подключение Skill `schopfloor` через `@deepseek-ai/dsh-skill-filesystem`.
 - `awesome-dsh-plugin-entry.yml` — запись для каталога; `.github/workflows/ci.yml` — CI (Node 22 и 24, Linux и Windows).
 - Пользовательские имена: npm-пакет `dsh-schopfloor`, вкладка `Schopfloor`, Skill `schopfloor`; технические `guardian_*`, файл `.dsh/guardian-state.json` и сервис `ctx.requirementGuardian` сохранены для совместимости.

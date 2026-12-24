@@ -264,6 +264,15 @@ test('client progress leaves cancelled requirements out of the total', async () 
   assert.match(panel.text(), /^0 of 0 done\|0%\|cancelled: 1\|/)
 })
 
+test('client labels are complete in every language', async () => {
+  const source = await readFile(new URL('../client.js', import.meta.url), 'utf8')
+  const labels = runInNewContext(`(${source.split('const T = ')[1]!.split('const STATUS_COLOR')[0]})`)
+  assert.deepEqual(Object.keys(labels).sort(), ['de', 'en', 'ru', 'zh'])
+  for (const [language, own] of Object.entries<Record<string, unknown>>(labels)) {
+    assert.deepEqual(Object.keys(own).sort(), Object.keys(labels.en).sort(), language)
+  }
+})
+
 test('client names the next step for every state', async () => {
   const client = await loadClient()
   const panel = client.panel()
