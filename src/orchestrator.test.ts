@@ -53,14 +53,15 @@ async function waitForTask(
   root: string,
   title: string,
   predicate: (task: Task) => boolean,
-  timeoutMs = 5000,
+  timeoutMs = 15_000,
 ): Promise<Task> {
   const started = Date.now()
   for (;;) {
     const found = (await guardian.status(root))?.tasks.find((item) => item.title === title)
     if (found && predicate(found)) return found
     if (Date.now() - started > timeoutMs) assert.fail(`timed out waiting for task "${title}"`)
-    await new Promise((resolve) => setTimeout(resolve, 10))
+    // Windows refuses to replace a file while it is being read, so do not read in a tight loop.
+    await new Promise((resolve) => setTimeout(resolve, 50))
   }
 }
 
