@@ -28,14 +28,14 @@ Verified live (details in [docs/install-check.md](docs/install-check.md)):
 - Headless DSH 0.2.2-rc.1: `guardian_init`, `guardian_blind_accept`, the `schopfloor-auditor` preset and its guard (the auditor's `write`, `pwsh` and `guardian_update_requirement` calls were rejected), and routing of `models.task` and `models.auditor` (each child recorded its own provider/model).
 - Headless DSH 0.2.2-rc.1 (2026-12-18): a task subagent run that completes successfully end-to-end; `guardian_add_tasks` ran two independent tasks in parallel, both passed the deterministic evidence gate, and one batch `guardian_update_requirement` call marked both requirements done. The attempt journal recorded `classification: "ok"` and `fallback: false`. Installing the packed `.tgz` with `dsh plugin --profile schopfloor-live add` activated the plugin in that profile.
 - DSH Desktop 0.2.3-alpha.4: opening the sidebar tab and SSE updates after `guardian_init` and `guardian_update_requirement` (checked before the rename, as Guardian). After the 2026-12-18 restart the renamed **Schopfloor** tab loaded the current manifest (13/13), switched between Compact and Detailed views, expanded the verbatim requirement text, and `guardian_add_tasks` was registered and callable.
+- DSH 0.3.0-rc.2 (2026-12-24, the DSH bundled with DSH Desktop 0.16.0, run as a separate web server with a temporary profile and no real model): installing the `.tgz` with `dsh plugin add`; `401` on every route without sign-in; opening the tab; **Create list**, **+ Add requirement**, **Confirm done**, **Cancel requirement**, **Continue** and **Blind acceptance** / **Stop review** (stopping closes the reviewer's model request); live updates; the tab reopening after a server restart.
 
 Not verified live (covered by unit tests and mocks unless noted):
 
 - The cancellation dialog.
 - End-to-end invocation of the bundled `schopfloor` Skill from the agent's skill list.
-- SSE updates in the renamed **Schopfloor** tab after the DSH Desktop restart (only opening the empty tab was checked).
-- The sidebar **Create list**, **+ Add requirement**, **Confirm done**, **Cancel requirement**, **Blind acceptance** / **Stop review** and **Start Schopfloor** / **Continue** actions, and the reworked tab layout as a whole (covered by HTTP handler tests, client tests and a local browser harness only).
-- The chat-header **Schopfloor** quick-open button, its active-work status dot, automatic reopening of the sidebar tab after a DSH Desktop restart, and the shared SSE connection between the header and the tab (covered by client tests only; they need an updated installed Desktop copy and a DSH Desktop restart).
+- A complete blind acceptance report and task subagents on DSH 0.3.0 with a real model.
+- Clicking **Start Schopfloor** in the empty state (it sends the same message as **Continue**), the chat-header **Schopfloor** quick-open button and its activity dot, and the current tab inside the DSH Desktop window itself (covered by client tests only).
 
 ## Installation
 

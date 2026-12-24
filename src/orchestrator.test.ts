@@ -244,6 +244,56 @@ test('flat task activation passes maxDepth=1 and taskAgentPreset while legacy an
   assert.equal(legacySpecs[1]?.request?.agentPreset, AUDITOR_PRESET)
 })
 
+test('stopping a review disposes the running reviewer; a finished review and a running task are left alone', async () => {
+  const start = (settle: boolean) => {
+    const disposed: string[] = []
+    const subagents: SubagentsLike = {
+      async startActivation(spec) {
+        const childId = spec.delivery === 'caller' ? 'reviewer' : 'worker'
+        return {
+          childId,
+          result: settle ? (await completed('ok')).result : new Promise(() => undefined),
+          dispose: async () => { disposed.push(childId) },
+        }
+      },
+    }
+    const stop = new AbortController()
+    return { runner: createSpawnRunner(subagents), stop, disposed, exec: { ...exec(), signal: stop.signal } }
+  }
+
+  const running = start(false)
+  await running.runner.audit('audit', running.exec)
+  await running.runner.run(task, 'prompt', running.exec)
+  assert.deepEqual(running.disposed, [])
+  running.stop.abort()
+  assert.deepEqual(running.disposed, ['reviewer'])
+
+  const finished = start(true)
+  await (await finished.runner.audit('audit', finished.exec)).result
+  finished.stop.abort()
+  assert.deepEqual(finished.disposed, [])
+})
+
+test('a stop that arrives while the reviewer is starting still disposes it', async () => {
+  const stop = new AbortController()
+  const messages: string[] = []
+  let disposed = 0
+  const subagents: SubagentsLike = {
+    async startActivation() {
+      stop.abort()
+      return {
+        childId: 'reviewer',
+        result: new Promise(() => undefined),
+        dispose: async () => { disposed++; throw new Error('teardown failed') },
+      }
+    },
+  }
+  await createSpawnRunner(subagents, {}, (message) => messages.push(message)).audit('audit', { ...exec(), signal: stop.signal })
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(disposed, 1)
+  assert.match(messages.join('\n'), /could not stop the auditor subagent: teardown failed/)
+})
+
 test('task tool guard applies only to active task children and is cleared when the result settles', async () => {
   const children = createActiveTaskChildren()
   let release!: (value: { output: Array<{ type: string; text: string }>; stopReason: string }) => void

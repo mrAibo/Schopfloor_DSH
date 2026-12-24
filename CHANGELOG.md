@@ -4,6 +4,7 @@
 
 - **Requires DSH >= 0.2.3** (was 0.2.2-rc.1). DSH 0.2.2 and the 0.2.3 alphas can no longer install new versions; use `dsh-schopfloor@0.2.0` there.
 - All eight HTTP routes are registered with `auth: 'required'`, so the DSH web server rejects unauthenticated requests before they reach the plugin. The Host/Origin/Sec-Fetch-Site check stays in place.
+- Fixed: **Stop review** now really stops the reviewer. Before, the tab reported the review as stopped while the reviewer subagent kept running and spending tokens.
 
 ## 0.2.0 — 2026-12-23
 
