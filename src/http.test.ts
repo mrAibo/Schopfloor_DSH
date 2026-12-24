@@ -850,3 +850,15 @@ test('blind acceptance handler runs only for a live agent session and stores the
   })
   assert.equal(extraField.status, 400)
 })
+
+test('every route asks DSH to admit only authenticated requests', () => {
+  const routes: { path: string; auth?: unknown }[] = []
+  const ctx = {
+    webServer: { register: (route: { path: string; auth?: unknown }) => (routes.push(route), () => {}) },
+    effect: (fn: () => unknown) => fn(),
+    get: () => undefined,
+  } as unknown as PluginCtx
+  registerHttp(ctx, new RequirementGuardian())
+  assert.equal(routes.length, 8)
+  assert.deepEqual(routes.filter((route) => route.auth !== 'required').map((route) => route.path), [])
+})

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Requires DSH >= 0.2.3** (was 0.2.2-rc.1). DSH 0.2.2 and the 0.2.3 alphas can no longer install new versions; use `dsh-schopfloor@0.2.0` there.
+- All eight HTTP routes are registered with `auth: 'required'`, so the DSH web server rejects unauthenticated requests before they reach the plugin. The Host/Origin/Sec-Fetch-Site check stays in place.
+
 ## 0.2.0 — 2026-12-23
 
 - Fixed: cancelled requirements no longer come back through blind acceptance. The reviewer is told they were withdrawn, and tasks that covered only cancelled requirements are left out of the evidence check.

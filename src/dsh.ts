@@ -127,7 +127,8 @@ export interface PluginCtx {
   }
   subagents: SubagentsLike
   workingDirectory: { get(session: SessionLike): string }
-  webServer: { register(route: { kind: 'exact' | 'prefix'; path: string; handler(req: HttpReq, res: HttpRes): void | Promise<void> }): () => void }
+  /** `auth` is DSH route admission: the web server itself rejects unauthenticated requests. Present in DSH >= 0.2.3. */
+  webServer: { register(route: { kind: 'exact' | 'prefix'; path: string; auth: 'required'; handler(req: HttpReq, res: HttpRes): void | Promise<void> }): () => void }
   effect(fn: () => (() => void) | void, label?: string): unknown
   provide(name: string, value: unknown): unknown
   get(name: string): unknown

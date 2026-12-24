@@ -14,7 +14,9 @@ test('README documents Requirements and Verification status before Installation'
   assert.ok(verificationAt < installationAt, 'Verification status must precede Installation')
 
   const requirements = readme.slice(requirementsAt, verificationAt)
-  assert.match(requirements, /DSH >= 0\.2\.2-rc\.1/)
+  assert.match(requirements, /DSH >= 0\.2\.3\*\*/)
+  const manifest = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')) as { engines: { dsh: string } }
+  assert.equal(manifest.engines.dsh, '>=0.2.3')
   assert.match(requirements, /Node \^22\.19 or >=24/)
   assert.match(requirements, /@deepseek-ai\/dsh-web-app/)
   assert.match(requirements, /webServer/)
