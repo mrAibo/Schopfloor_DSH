@@ -477,7 +477,7 @@ test('parseGuardianConfig rejects invalid or weakened limits with coded paths', 
     assert.equal(error.code, 'CONFIG_INVALID', `taskAgentPreset=${String(invalid)}`)
     assert.equal(error.path, 'limits.taskAgentPreset')
   }
-  for (const reserved of ['schopfloor-auditor', ' schopfloor-auditor ']) {
+  for (const reserved of ['shopfloor-auditor', ' shopfloor-auditor ']) {
     const error = configError(() => parseGuardianConfig({ limits: { taskAgentPreset: reserved } }))
     assert.equal(error.code, 'CONFIG_INVALID')
     assert.equal(error.path, 'limits.taskAgentPreset')
@@ -589,7 +589,7 @@ test('apply rejects reserved auditor preset and weakened maxTaskDepth in limits 
     provide: () => {},
     get: () => undefined,
   } as unknown as PluginCtx
-  const preset = configError(() => apply(ctx, { limits: { taskAgentPreset: 'schopfloor-auditor' } }))
+  const preset = configError(() => apply(ctx, { limits: { taskAgentPreset: 'shopfloor-auditor' } }))
   assert.equal(preset.code, 'CONFIG_INVALID')
   assert.equal(preset.path, 'limits.taskAgentPreset')
   const depth = configError(() => apply(ctx, { limits: { maxTaskDepth: 2 } }))
@@ -662,21 +662,21 @@ test('apply registers the task tool guard only with limits.taskTools and restric
   const call = (name: string, args: unknown) => tools.find((t) => t.name === name)!.execute(args as never, exec)
   await call('guardian_init', { text: '1. A' })
   await call('guardian_add_task', { title: 'one', description: 'd', requirementIds: ['R01'] })
-  assert.match(activationSpec?.agentPreset ?? '', /^schopfloor-task-[0-9a-f]{16}$/)
+  assert.match(activationSpec?.agentPreset ?? '', /^shopfloor-task-[0-9a-f]{16}$/)
   assert.equal(presetRegistrations.length, 1)
   assert.equal(presetRegistrations[0]!.plugins.length, basePlugins.length + 1)
   assert.deepEqual(presetRegistrations[0]!.plugins[0], basePlugins[0])
   assert.deepEqual(presetRegistrations[0]!.plugins[1], {
-    id: 'schopfloor-task-tool-guard',
-    name: 'dsh-schopfloor/task-tool-guard',
+    id: 'shopfloor-task-tool-guard',
+    name: '@mraibo/dsh-shopfloor/task-tool-guard',
     config: { allow: ['read', 'grep'], deny: ['write'] },
   })
   assert.equal(basePlugins.length, 1)
   const child = { session: { id: 'child-1' } }
   assert.equal(guard!({ name: 'read', agent: child }), undefined)
   assert.equal(guard!({ name: 'grep', agent: child }), undefined)
-  assert.match(guard!({ name: 'write', agent: child }) ?? '', /not allowed for this Schopfloor task subagent/)
-  assert.match(guard!({ name: 'pwsh', agent: child }) ?? '', /not allowed for this Schopfloor task subagent/)
+  assert.match(guard!({ name: 'write', agent: child }) ?? '', /not allowed for this Shopfloor task subagent/)
+  assert.match(guard!({ name: 'pwsh', agent: child }) ?? '', /not allowed for this Shopfloor task subagent/)
   assert.equal(guard!({ name: 'write', agent: { session: { id: 's1' } } }), undefined)
   assert.equal(guard!({ name: 'write' }), undefined)
   release({ output: [{ type: 'text', text: 'ok' }], stopReason: 'completed' })

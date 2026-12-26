@@ -1,19 +1,19 @@
 [![CI](https://github.com/mrAibo/Schopfloor_DSH/actions/workflows/ci.yml/badge.svg)](https://github.com/mrAibo/Schopfloor_DSH/actions/workflows/ci.yml)
 
-# Schopfloor
+# Shopfloor
 
-Schopfloor is a DeepSeek Harness (DSH) plugin that keeps every requirement from getting lost: a numbered manifest, tasks run in isolated subagents, blind acceptance and a compact sidebar tab.
+Shopfloor is a DeepSeek Harness (DSH) plugin that keeps every requirement from getting lost: a numbered manifest, tasks run in isolated subagents, blind acceptance and a compact sidebar tab.
 
 ## What it does
 
 - Stores the user's requirements as a numbered manifest (`R01`, `R02`, ...) in `.dsh/guardian-state.json` in the project root. The file survives restarts.
 - Runs each task in a fresh subagent whose prompt contains only the task description and the requirements it covers, plus optional declared artifacts and acceptance criteria.
 - Tasks can declare project-relative `artifacts` and acceptance criteria at creation. A deterministic evidence gate checks every declared artifact on each transition to `done`; blind acceptance rechecks them and records the result in the acceptance report even when the reviewer finds no mismatches.
-- Blind acceptance: a fresh subagent in the restricted `schopfloor-auditor` preset gets only the original requirements text and the project path in its prompt, and reports mismatches.
+- Blind acceptance: a fresh subagent in the restricted `shopfloor-auditor` preset gets only the original requirements text and the project path in its prompt, and reports mismatches.
 - The agent changes a requirement's status only through `guardian_update_requirement`; the user can also confirm a requirement as done or cancel it explicitly in the sidebar, with an in-tab confirmation. Finished tasks and acceptance reports never change statuses.
 - State writes take a per-project inter-process lock (unique owner token and monotonic fence, taken over automatically only when its owner process on the same machine is gone, never by age) and compare the manifest `revision` before saving; a concurrent writer gets `REVISION_CONFLICT` instead of silently overwriting newer state.
-- A "Schopfloor" tab in the right sidebar shows progress, requirements with notes, every task (including failed and interrupted) and the last acceptance report (en / zh / ru).
-- Ships the Skill `schopfloor`, which tells the agent how to use the tools.
+- A "Shopfloor" tab in the right sidebar shows progress, requirements with notes, every task (including failed and interrupted) and the last acceptance report (en / zh / ru).
+- Ships the Skill `shopfloor`, which tells the agent how to use the tools.
 
 ## Requirements
 
@@ -25,17 +25,17 @@ Schopfloor is a DeepSeek Harness (DSH) plugin that keeps every requirement from 
 
 Verified live (details in [docs/install-check.md](docs/install-check.md)):
 
-- Headless DSH 0.2.2-rc.1: `guardian_init`, `guardian_blind_accept`, the `schopfloor-auditor` preset and its guard (the auditor's `write`, `pwsh` and `guardian_update_requirement` calls were rejected), and routing of `models.task` and `models.auditor` (each child recorded its own provider/model).
-- Headless DSH 0.2.2-rc.1 (2026-12-18): a task subagent run that completes successfully end-to-end; `guardian_add_tasks` ran two independent tasks in parallel, both passed the deterministic evidence gate, and one batch `guardian_update_requirement` call marked both requirements done. The attempt journal recorded `classification: "ok"` and `fallback: false`. Installing the packed `.tgz` with `dsh plugin --profile schopfloor-live add` activated the plugin in that profile.
-- DSH Desktop 0.2.3-alpha.4: opening the sidebar tab and SSE updates after `guardian_init` and `guardian_update_requirement` (checked before the rename, as Guardian). After the 2026-12-18 restart the renamed **Schopfloor** tab loaded the current manifest (13/13), switched between Compact and Detailed views, expanded the verbatim requirement text, and `guardian_add_tasks` was registered and callable.
+- Headless DSH 0.2.2-rc.1: `guardian_init`, `guardian_blind_accept`, the `shopfloor-auditor` preset and its guard (the auditor's `write`, `pwsh` and `guardian_update_requirement` calls were rejected), and routing of `models.task` and `models.auditor` (each child recorded its own provider/model).
+- Headless DSH 0.2.2-rc.1 (2026-12-18): a task subagent run that completes successfully end-to-end; `guardian_add_tasks` ran two independent tasks in parallel, both passed the deterministic evidence gate, and one batch `guardian_update_requirement` call marked both requirements done. The attempt journal recorded `classification: "ok"` and `fallback: false`. Installing the packed `.tgz` with `dsh plugin --profile shopfloor-live add` activated the plugin in that profile.
+- DSH Desktop 0.2.3-alpha.4: opening the sidebar tab and SSE updates after `guardian_init` and `guardian_update_requirement` (checked before the rename, as Guardian). After the 2026-12-18 restart the renamed **Shopfloor** tab loaded the current manifest (13/13), switched between Compact and Detailed views, expanded the verbatim requirement text, and `guardian_add_tasks` was registered and callable.
 - DSH 0.3.0-rc.2 (2026-12-24, the DSH bundled with DSH Desktop 0.16.0, run as a separate web server with a temporary profile and no real model): installing the `.tgz` with `dsh plugin add`; `401` on every route without sign-in; opening the tab; **Create list**, **+ Add requirement**, **Confirm done**, **Cancel requirement**, **Continue** and **Blind acceptance** / **Stop review** (stopping closes the reviewer's model request); live updates; the tab reopening after a server restart.
 
 Not verified live (covered by unit tests and mocks unless noted):
 
 - The cancellation dialog.
-- End-to-end invocation of the bundled `schopfloor` Skill from the agent's skill list.
+- End-to-end invocation of the bundled `shopfloor` Skill from the agent's skill list.
 - A complete blind acceptance report and task subagents on DSH 0.3.0 with a real model.
-- Clicking **Start Schopfloor** in the empty state (it sends the same message as **Continue**), the chat-header **Schopfloor** quick-open button and its activity dot, and the current tab inside the DSH Desktop window itself (covered by client tests only).
+- Clicking **Start Shopfloor** in the empty state (it sends the same message as **Continue**), the chat-header **Shopfloor** quick-open button and its activity dot, and the current tab inside the DSH Desktop window itself (covered by client tests only).
 
 ## Installation
 
@@ -44,7 +44,7 @@ See [Requirements](#requirements) for the mandatory web-UI profile and version c
 From npm:
 
 ```bash
-dsh plugin --profile web add dsh-schopfloor
+dsh plugin --profile web add @mraibo/dsh-shopfloor
 dsh --profile web
 ```
 
@@ -60,7 +60,7 @@ dsh plugin --profile web add /absolute/path/to/Schopfloor_DSH
 
 Use a throw-away profile name instead of `web` to try it without touching your own profile. `dsh plugin` writes the package into the profile and adds the plugin to the profile's bundles; a profile created that way starts with the `@deepseek-ai/dsh-base` bundle only, so add `@deepseek-ai/dsh-web-app` to `dsh.profile.bundles` in its `package.json` (replace `@deepseek-ai/dsh-base` with it or add it alongside) before starting the profile — the plugin needs the web UI. In DSH Desktop the profile is `desktop`; profile changes apply after restarting DSH Desktop. See [Verification status](#verification-status) and `docs/install-check.md` for what was and was not verified.
 
-The npm package is `dsh-schopfloor`, the sidebar tab is **Schopfloor**, and the bundled Skill is `schopfloor`. The `guardian_*` tool names and the `.dsh/guardian-state.json` file name are intentionally kept for compatibility with existing sessions and instructions.
+The npm package is `@mraibo/dsh-shopfloor`, the sidebar tab is **Shopfloor**, and the bundled Skill is `shopfloor`. The project was renamed from **Schopfloor** in 0.4.0; the old npm package `dsh-schopfloor` stays at 0.3.0. The GitHub repository is still `mrAibo/Schopfloor_DSH` (renaming the repository is a separate step), so clone directories and catalog filenames keep that spelling. The `guardian_*` tool names and the `.dsh/guardian-state.json` file name are intentionally kept for compatibility with existing sessions and instructions.
 
 ## Usage
 
@@ -77,9 +77,9 @@ Describe your requirements to the agent. The Skill makes it call the tools below
 | `guardian_blind_accept` | none | A fresh read-only subagent compares the project against the original text and returns a report. Changes no statuses. |
 | `guardian_resume` | none | Reloads the manifest from disk after a crash; `running` tasks whose subagents are still alive in this process stay running, other `running` tasks are marked `interrupted`. |
 
-Tab: open the right sidebar and pick "Schopfloor". It subscribes to `/guardian/api/events` (server-sent events), receives a fresh snapshot after every state change, and automatically reconnects when the stream drops. The tab is bound to the current DSH session (`sessionId` from the slot) and asks for that session's project. The server resolves the project's working directory through DSH: `agents.get(sessionId)` + `workingDirectory.get(agent.session)` for a live agent, and `workspaceFiles.scopeOf(sessionId)` for a stored session. So after a DSH restart the tab finds the project without any `guardian_*` call. If DSH cannot resolve the session, the plugin falls back to the session→project mapping learned when a `guardian_*` tool ran in that session; an explicit session never falls back to another project's manifest. The tab also offers explicit user actions: parse pasted requirements in the empty state, add a requirement from the header, confirm a requirement as done, cancel a requirement after a second in-tab confirmation, and run or stop **Blind acceptance** from the header for the live session.
+Tab: open the right sidebar and pick "Shopfloor". It subscribes to `/guardian/api/events` (server-sent events), receives a fresh snapshot after every state change, and automatically reconnects when the stream drops. The tab is bound to the current DSH session (`sessionId` from the slot) and asks for that session's project. The server resolves the project's working directory through DSH: `agents.get(sessionId)` + `workingDirectory.get(agent.session)` for a live agent, and `workspaceFiles.scopeOf(sessionId)` for a stored session. So after a DSH restart the tab finds the project without any `guardian_*` call. If DSH cannot resolve the session, the plugin falls back to the session→project mapping learned when a `guardian_*` tool ran in that session; an explicit session never falls back to another project's manifest. The tab also offers explicit user actions: parse pasted requirements in the empty state, add a requirement from the header, confirm a requirement as done, cancel a requirement after a second in-tab confirmation, and run or stop **Blind acceptance** from the header for the live session.
 
-Skill: `schopfloor` is loaded through `@deepseek-ai/dsh-skill-filesystem` (see `cordis.patch.yml`) and appears in the agent's skill list. While the stock `skill-filesystem` line is still active, DSH may log repeated warnings about shadowed Skills; they are harmless.
+Skill: `shopfloor` is loaded through `@deepseek-ai/dsh-skill-filesystem` (see `cordis.patch.yml`) and appears in the agent's skill list. While the stock `skill-filesystem` line is still active, DSH may log repeated warnings about shadowed Skills; they are harmless.
 
 ### State lock
 
@@ -87,19 +87,19 @@ State writes to `.dsh/guardian-state.json` take a per-project inter-process lock
 
 A well-formed foreign lock is respected: a writer waits and eventually fails with `STATE_LOCKED`. Taking over any other foreign lock requires the explicit opt-in `takeover: true` option of the internal `withProjectLock` API (off by default). Takeover creates an `O_EXCL` ticket (`.dsh/guardian-state.lock.reclaim`) with `fence = old fence + 1`, checks the observed `token`/`fence` with CAS before and after the atomic rename (a complete temporary file is hard-linked into place), so when two contenders race exactly one wins and the fence increases once. An active, expired or unreadable ticket grants no ownership and blocks takeover with a clear error; an expired ticket must be removed manually after checking that no takeover is active.
 
-A lock whose JSON does not parse or that lacks `token`/`fence` (legacy or damaged format) is never removed or taken over: the operation fails with `STATE_LOCK_UNREADABLE` and manual recovery instructions (verify no Schopfloor writer is active, delete the lock yourself, retry). `release` removes the lock only when the owner token matches; a mismatched token is refused with `STATE_LOCK_TOKEN_MISMATCH` and the foreign lock is left intact. Lock paths are checked for `..` segments, NUL characters and emptiness before any `mkdir`/`open` call. On Windows, write/rename/publish errors `EPERM`, `EBUSY`, `EACCES` and `ETXTBSY` fail closed as `STATE_LOCK_IO`; temporary files are cleaned up and no partial lock is left behind. Takeover errors use `STATE_LOCK_TAKEOVER_BUSY`, `STATE_LOCK_TAKEOVER_EXPIRED`, `STATE_LOCK_TAKEOVER_TICKET` and `STATE_LOCK_TAKEOVER_RACE`; unsafe paths use `STATE_LOCK_INVALID_PATH`.
+A lock whose JSON does not parse or that lacks `token`/`fence` (legacy or damaged format) is never removed or taken over: the operation fails with `STATE_LOCK_UNREADABLE` and manual recovery instructions (verify no Shopfloor writer is active, delete the lock yourself, retry). `release` removes the lock only when the owner token matches; a mismatched token is refused with `STATE_LOCK_TOKEN_MISMATCH` and the foreign lock is left intact. Lock paths are checked for `..` segments, NUL characters and emptiness before any `mkdir`/`open` call. On Windows, write/rename/publish errors `EPERM`, `EBUSY`, `EACCES` and `ETXTBSY` fail closed as `STATE_LOCK_IO`; temporary files are cleaned up and no partial lock is left behind. Takeover errors use `STATE_LOCK_TAKEOVER_BUSY`, `STATE_LOCK_TAKEOVER_EXPIRED`, `STATE_LOCK_TAKEOVER_TICKET` and `STATE_LOCK_TAKEOVER_RACE`; unsafe paths use `STATE_LOCK_INVALID_PATH`.
 
 ### Auditor permissions
 
-Blind acceptance runs under the `schopfloor-auditor` agent preset declared in `cordis.patch.yml`. Its tool surface is limited to `read`, `glob` and `grep`; a fail-closed tool guard (`src/auditor.ts`, loaded as `dsh-schopfloor/auditor`) also keeps every path inside the project root, makes `.dsh/` off limits, rejects home-relative `~` paths and disables the tools if the project root cannot be determined. The guard only restricts an agent whose live preset (or, as a fallback, recorded session preset) is `schopfloor-auditor`; other agents keep their tools. The prompt telling the auditor not to modify files is a redundant instruction, not the boundary. If DSH cannot mount the preset, acceptance fails instead of falling back to the parent agent's tools.
+Blind acceptance runs under the `shopfloor-auditor` agent preset declared in `cordis.patch.yml`. Its tool surface is limited to `read`, `glob` and `grep`; a fail-closed tool guard (`src/auditor.ts`, loaded as `@mraibo/dsh-shopfloor/auditor`) also keeps every path inside the project root, makes `.dsh/` off limits, rejects home-relative `~` paths and disables the tools if the project root cannot be determined. The guard only restricts an agent whose live preset (or, as a fallback, recorded session preset) is `shopfloor-auditor`; other agents keep their tools. The prompt telling the auditor not to modify files is a redundant instruction, not the boundary. If DSH cannot mount the preset, acceptance fails instead of falling back to the parent agent's tools.
 
 ### Selecting models per role
 
 Task subagents and the acceptance auditor use the DSH default model unless you configure a route for them in the plugin config. The options are passed to DSH as `agentOptions` when the subagent starts; `provider` and `model` select the route, and `reasoningEffort` and `maxTokens` are optional. For example, in the profile's `cordis.patch.yml`:
 
 ```yaml
-- id: schopfloor
-  name: dsh-schopfloor
+- id: shopfloor
+  name: @mraibo/dsh-shopfloor
   config:
     models:
       task:
@@ -142,8 +142,8 @@ Each task and saved blind-acceptance report keeps an optional structured `attemp
 The optional top-level `budget` block is advisory only. `mode` may only be `advisory` (the default when omitted); `hard` and unknown modes are rejected at plugin activation with `CONFIG_INVALID` at `budget.mode` instead of being simulated. `maxRequests` is an integer from `1` to `1000000` and `maxTokens` is an integer from `1` to `1000000000`; unknown fields and invalid values are rejected with `CONFIG_INVALID` and the exact path. Limits never block task or acceptance execution. Since DSH does not expose exact token usage to plugins, the status reports tokens as `unknown` rather than inventing a number; request counts are the number of recorded attempts.
 
 ```yaml
-- id: schopfloor
-  name: dsh-schopfloor
+- id: shopfloor
+  name: @mraibo/dsh-shopfloor
   config:
     budget:
       mode: advisory
@@ -159,18 +159,18 @@ Optional `limits` settings restrict task subagents. They are validated strictly 
 
 - `limits.maxTaskDepth` — integer depth cap passed as `maxDepth` when a task subagent starts on the flat DSH 0.2.3+ activation path. The root agent is depth `0` and a task child is depth `1`, so the default (and the only accepted value) `1` forbids the task subagent from spawning grandchildren. `0` is rejected as `CONFIG_INVALID`; values above `1` are rejected as `CONFIG_POLICY_WEAKENING` because they would loosen the safe default.
 - `limits.maxConcurrentTasks` — integer `1`..`4` limiting how many subagents `guardian_add_tasks` starts at once. The default is `4`; lower values reduce parallelism, while `0` or non-integers are rejected as `CONFIG_INVALID` and values above `4` as `CONFIG_POLICY_WEAKENING`. `guardian_add_task` keeps its single-task behavior.
-- `limits.taskAgentPreset` — optional non-empty preset id passed as `agentPreset` only when task subagents start. The reserved `schopfloor-auditor` preset is rejected as `CONFIG_INVALID`. Blind acceptance always keeps its own `schopfloor-auditor` preset and guard unchanged.
+- `limits.taskAgentPreset` — optional non-empty preset id passed as `agentPreset` only when task subagents start. The reserved `shopfloor-auditor` preset is rejected as `CONFIG_INVALID`. Blind acceptance always keeps its own `shopfloor-auditor` preset and guard unchanged.
 - `limits.taskTools` — optional `{ allow?: string[], deny?: string[] }`. Tool names are trimmed non-empty strings of letters, digits, `.`, `_`, `:` or `-`, without duplicates; unknown fields, wrong types, empty entries and invalid names are rejected as `CONFIG_INVALID`. The policy is monotonic relative to its base: `allow` can only narrow the base allowed list and `deny` can only expand the base denied list; widening `allow` or dropping a base `deny` entry fails with `CONFIG_POLICY_WEAKENING`. With the default base `allow` is absent (all tools) and `deny` is empty.
 
-DSH 0.2.3-alpha.4 `startActivation` has no `toolFilter` field; this is a DSH limitation, and Schopfloor does not pretend the field exists or simulate it. When `limits.taskTools` is set, the policy is delivered through the supported `agentPreset` parameter instead. `src/orchestrator.ts` resolves the base preset from `limits.taskAgentPreset`, or from the parent's live `agentPresets.composedPreset(ctx)` when no explicit preset is configured. It reads that base definition from `agentPresets.definitions`, clones its `plugins` array without mutating the original (replacing any earlier `schopfloor-task-tool-guard` row), and appends the guard row `{ id: 'schopfloor-task-tool-guard', name: 'dsh-schopfloor/task-tool-guard', config: { allow?, deny? } }`. The dynamic preset id is deterministic (`schopfloor-task-<sha256(basePresetId + canonical policy).slice(0,16)>`), registered once per runner through `agentPresets.register`, and reused on later launches (or when the registry already has that id). The exported `dsh-schopfloor/task-tool-guard` plugin (`src/task-guard.ts`) registers a real `tools.guard` inside that dynamic preset, so every task launched with it is restricted to the configured allow/deny policy; if DSH has no `tools.guard`, guard activation fails instead of running unrestricted.
+DSH 0.2.3-alpha.4 `startActivation` has no `toolFilter` field; this is a DSH limitation, and Shopfloor does not pretend the field exists or simulate it. When `limits.taskTools` is set, the policy is delivered through the supported `agentPreset` parameter instead. `src/orchestrator.ts` resolves the base preset from `limits.taskAgentPreset`, or from the parent's live `agentPresets.composedPreset(ctx)` when no explicit preset is configured. It reads that base definition from `agentPresets.definitions`, clones its `plugins` array without mutating the original (replacing any earlier `shopfloor-task-tool-guard` row), and appends the guard row `{ id: 'shopfloor-task-tool-guard', name: '@mraibo/dsh-shopfloor/task-tool-guard', config: { allow?, deny? } }`. The dynamic preset id is deterministic (`shopfloor-task-<sha256(basePresetId + canonical policy).slice(0,16)>`), registered once per runner through `agentPresets.register`, and reused on later launches (or when the registry already has that id). The exported `@mraibo/dsh-shopfloor/task-tool-guard` plugin (`src/task-guard.ts`) registers a real `tools.guard` inside that dynamic preset, so every task launched with it is restricted to the configured allow/deny policy; if DSH has no `tools.guard`, guard activation fails instead of running unrestricted.
 
 `src/index.ts` keeps the real root-level `tools.guard` predicate (`checkTaskTool`) as defense in depth. It tracks only active task `childId`s from successful activation until the result settles (`exec.agent.session.id` matches the activation `childId`) and applies the same allow/deny policy; parent agents, other agents and the auditor's own preset/guard are untouched. Without `limits.taskTools` no dynamic preset or guard row is created and the previous behavior is unchanged. If `limits.taskTools` is configured but DSH has no `agentPresets` service, no resolvable base preset (`composedPreset`/`taskAgentPreset`), no base definition with a `plugins` array, no `register`, or registration fails, the task launch fails closed with a clear error before `startActivation`; the task never runs without the requested policy.
 
 No parallel fallback activations are started for a task: candidates are tried strictly one at a time.
 
 ```yaml
-- id: schopfloor
-  name: dsh-schopfloor
+- id: shopfloor
+  name: @mraibo/dsh-shopfloor
   config:
     limits:
       maxTaskDepth: 1
@@ -187,20 +187,20 @@ Every HTTP route is registered with `auth: 'required'`, so the DSH web server re
 `http.trustedHosts` is an optional list of authorities (`host[:port]`) for reverse-proxy or LAN setups; entries must not include a scheme, path, userinfo or spaces. An entry without a port matches that host on any port, while an entry with a port matches only that port. By default only loopback hosts are accepted. Entries are validated when the plugin activates:
 
 ```yaml
-- id: schopfloor
-  name: dsh-schopfloor
+- id: shopfloor
+  name: @mraibo/dsh-shopfloor
   config:
     http:
       trustedHosts:
-        - schopfloor.example:8443
+        - shopfloor.example:8443
         - 192.168.1.20
 ```
 
 The SSE stream is limited to 8 concurrent connections per DSH session by default (connections without a session share one bucket); further connections receive `429` with a JSON error (`too-many-connections`) without opening the stream. The limit can be lowered with the optional monotonic `http.maxConnectionsPerSession` setting — an integer from `1` to `8`; values above `8` are rejected as `CONFIG_POLICY_WEAKENING` and non-integers or values below `1` as `CONFIG_INVALID`:
 
 ```yaml
-- id: schopfloor
-  name: dsh-schopfloor
+- id: shopfloor
+  name: @mraibo/dsh-shopfloor
   config:
     http:
       maxConnectionsPerSession: 4
@@ -217,7 +217,7 @@ This walkthrough follows one project from installation to a clean blind acceptan
 Install the published package into a profile that has the web UI:
 
 ```bash
-dsh plugin --profile web add dsh-schopfloor
+dsh plugin --profile web add @mraibo/dsh-shopfloor
 dsh --profile web
 ```
 
@@ -234,13 +234,13 @@ dsh --profile web
 
 The plugin requires DSH >= 0.2.3, Node ^22.19 or >=24 and a profile with the web UI (see [Requirements](#requirements)). `dsh plugin` adds the package to the chosen profile and to its `dsh.profile.bundles`. A profile created this way starts with the `@deepseek-ai/dsh-base` bundle only; add `@deepseek-ai/dsh-web-app` to `dsh.profile.bundles` in the profile's `package.json` (replace the base bundle or add it alongside) before starting it. In DSH Desktop the profile is `desktop`; restart DSH Desktop after a profile change. A throw-away profile name instead of `web` keeps your main profile untouched.
 
-After activation, the eight `guardian_*` tools are available to the agent, the bundled `schopfloor` Skill appears in the skill list, and the **Schopfloor** tab is available in the right sidebar. See [Installation](#installation) for version and package notes.
+After activation, the eight `guardian_*` tools are available to the agent, the bundled `shopfloor` Skill appears in the skill list, and the **Shopfloor** tab is available in the right sidebar. See [Installation](#installation) for version and package notes.
 
 ### 2. Turn requirements into a manifest
 
 Start a DSH session in the project directory and give the requirements to the agent, for example:
 
-> Use the `schopfloor` Skill. Requirements: 1. Add a login page at /login that rejects invalid passwords. 2. Export the user list to CSV from /settings.
+> Use the `shopfloor` Skill. Requirements: 1. Add a login page at /login that rejects invalid passwords. 2. Export the user list to CSV from /settings.
 
 Each list item (`1.`, `2)`, `-`, `*`, `- [ ]`) becomes one requirement. Items indented under another item stay part of it; headings and an introductory line ending with a colon are not requirements.
 
@@ -307,7 +307,7 @@ Expected result:
 Task T01 started in subagent <child-id> for R01. You will be notified when it finishes.
 ```
 
-The call returns as soon as the subagent starts; the child ID varies. The task is `running`, and the covered requirements move from `open` to `in-progress`. The subagent sees only the task description, the verbatim text of the listed requirements, the artifact paths and the acceptance criteria, plus the standard instruction not to edit the Schopfloor state file. It does not see the parent conversation.
+The call returns as soon as the subagent starts; the child ID varies. The task is `running`, and the covered requirements move from `open` to `in-progress`. The subagent sees only the task description, the verbatim text of the listed requirements, the artifact paths and the acceptance criteria, plus the standard instruction not to edit the Shopfloor state file. It does not see the parent conversation.
 
 - `requirementIds` must contain at least one existing requirement ID, without duplicates. `done` and `cancelled` requirements are rejected; reopen a requirement with `guardian_update_requirement` before creating a follow-up task.
 - `artifacts` is an optional non-empty array of project-relative file paths (up to 50 paths, 500 characters each). Absolute paths, drive-letter paths, empty/`.`/`..`/`.dsh` segments, NUL characters and duplicates are rejected. The artifact list and `acceptance` are fixed at creation; no later update or other tool can change them.
@@ -450,7 +450,7 @@ Blind acceptance report:
 No mismatches
 ```
 
-The call waits for a fresh subagent in the read-only `schopfloor-auditor` preset. The reviewer receives the original requirements text and the project path (plus declared artifacts/acceptance criteria and the deterministic evidence result when any task declares them) and can use only `read`, `glob` and `grep` inside the project. `.dsh/` and all `guardian_*` tools are unavailable to it. The report is saved as the manifest's last acceptance report and appears in `guardian_status` (as `Last blind acceptance (at):`) and in the Schopfloor tab. See [Auditor permissions](#auditor-permissions).
+The call waits for a fresh subagent in the read-only `shopfloor-auditor` preset. The reviewer receives the original requirements text and the project path (plus declared artifacts/acceptance criteria and the deterministic evidence result when any task declares them) and can use only `read`, `glob` and `grep` inside the project. `.dsh/` and all `guardian_*` tools are unavailable to it. The report is saved as the manifest's last acceptance report and appears in `guardian_status` (as `Last blind acceptance (at):`) and in the Shopfloor tab. See [Auditor permissions](#auditor-permissions).
 
 If the reviewer finds mismatches, the tool returns them under `Blind acceptance report:` instead of `No mismatches`. Blind acceptance never changes requirement or task statuses: reopen affected requirements with `guardian_update_requirement` (`in-progress`), fix the work, mark them `done`, and run `guardian_blind_accept` again. If there is no manifest yet, the result is:
 
@@ -470,9 +470,9 @@ The reviewer replied "No mismatches", which is overridden by the deterministic e
 
 The result is stored in the acceptance record's `evidence` field when any task declared artifacts or acceptance criteria. Old tasks without evidence keep the previous acceptance format.
 
-### 7. Open the Schopfloor tab
+### 7. Open the Shopfloor tab
 
-In the DSH Web UI or DSH Desktop, open the right sidebar and choose **Schopfloor**. The tab shows, from top to bottom:
+In the DSH Web UI or DSH Desktop, open the right sidebar and choose **Shopfloor**. The tab shows, from top to bottom:
 
 - progress as `N of M done` with a count per status (cancelled requirements are not part of the total);
 - a card that says what is happening and what to do next, with **Continue** and **Blind acceptance**. The next sensible step is the filled button: Continue while work remains, Blind acceptance once every requirement is done. While tasks run, the card lists them with elapsed time; while a review runs, **Stop review** replaces the review button. A review older than the last requirement change no longer counts as the final check;
@@ -484,9 +484,9 @@ In the DSH Web UI or DSH Desktop, open the right sidebar and choose **Schopfloor
 
 The tab is bound to the current DSH session and resolves that session's project through DSH; after a DSH restart it finds the project without a new `guardian_*` call. If DSH cannot resolve the session, the plugin falls back to the session→project mapping learned from earlier `guardian_*` calls in that session; an explicit session never falls back to another project.
 
-In the empty state, paste a list and press **Create list**, or press **Start Schopfloor**. Once requirements exist the same action is called **Continue**. It sends `/schopfloor` into the current DSH chat through the session's `prompt` API, so the Skill starts without typing the command; if the session is not attached or the prompt is rejected, the tab shows an inline error and leaves the state unchanged. The Start button itself adds no HTTP mutation; the manifest actions below use dedicated POST routes.
+In the empty state, paste a list and press **Create list**, or press **Start Shopfloor**. Once requirements exist the same action is called **Continue**. It sends `/shopfloor` into the current DSH chat through the session's `prompt` API, so the Skill starts without typing the command; if the session is not attached or the prompt is rejected, the tab shows an inline error and leaves the state unchanged. The Start button itself adds no HTTP mutation; the manifest actions below use dedicated POST routes.
 
-For quicker access, the chat header also has a compact **Schopfloor** button registered in the `conversation.session.header.actions` slot. It opens or focuses the sidebar tab and shows a small activity dot while a task or a review is running (the tooltip then changes to "Schopfloor is working"). When a session with unfinished requirements is shown, the tab opens automatically once if the viewport is wider than 768px (with a short retry if the sidebar is still initializing); pressing **+** in the right sidebar remains available as the manual fallback. The header button and the tab share one SSE connection per session, so the activity indicator does not add a second stream.
+For quicker access, the chat header also has a compact **Shopfloor** button registered in the `conversation.session.header.actions` slot. It opens or focuses the sidebar tab and shows a small activity dot while a task or a review is running (the tooltip then changes to "Shopfloor is working"). When a session with unfinished requirements is shown, the tab opens automatically once if the viewport is wider than 768px (with a short retry if the sidebar is still initializing); pressing **+** in the right sidebar remains available as the manual fallback. The header button and the tab share one SSE connection per session, so the activity indicator does not add a second stream.
 
 The tab subscribes to `/guardian/api/events` (SSE) and refreshes after every state change without a browser refresh; it reconnects if the stream drops. The HTTP routes require a valid `Host` and reject `Sec-Fetch-Site: cross-site` or an `Origin` that does not match `Host` (`403`). SSE is limited per session (default 8 streams; further connections get `429` JSON `too-many-connections`). See [HTTP request trust and SSE limits](#http-request-trust-and-sse-limits) for configuration.
 
@@ -526,8 +526,8 @@ All settings belong under the plugin's `config:` block in the profile's `cordis.
 #### Models for task and auditor roles
 
 ```yaml
-- id: schopfloor
-  name: dsh-schopfloor
+- id: shopfloor
+  name: @mraibo/dsh-shopfloor
   config:
     models:
       task:
@@ -551,8 +551,8 @@ All settings belong under the plugin's `config:` block in the profile's `cordis.
 #### Task subagent limits
 
 ```yaml
-- id: schopfloor
-  name: dsh-schopfloor
+- id: shopfloor
+  name: @mraibo/dsh-shopfloor
   config:
     limits:
       maxTaskDepth: 1
@@ -563,19 +563,19 @@ All settings belong under the plugin's `config:` block in the profile's `cordis.
 ```
 
 - `maxTaskDepth` is the DSH depth cap passed as `maxDepth` to task subagents on the DSH 0.2.3+ flat activation path. The root agent is depth 0 and a task child is depth 1; the safe default is `1` and is the only accepted value — `1` prevents grandchildren, `0` is rejected as `CONFIG_INVALID`, and values above `1` are rejected as `CONFIG_POLICY_WEAKENING`.
-- `taskAgentPreset` is an optional non-empty preset id passed as `agentPreset` only to task subagents. `schopfloor-auditor` is reserved and rejected; blind acceptance always keeps its own `schopfloor-auditor` preset and guard.
+- `taskAgentPreset` is an optional non-empty preset id passed as `agentPreset` only to task subagents. `shopfloor-auditor` is reserved and rejected; blind acceptance always keeps its own `shopfloor-auditor` preset and guard.
 - `taskTools` is an optional strict `{ allow?: string[], deny?: string[] }` tool policy. Tool names are trimmed non-empty strings of letters, digits, `.`, `_`, `:` or `-`, without duplicates; unknown fields, wrong types, empty entries and invalid names are rejected. `allow` can only narrow the base allowed list and `deny` can only expand the base denied list; loosening gives `CONFIG_POLICY_WEAKENING`. The default base allows all tools and denies none.
-- DSH 0.2.3-alpha.4 `startActivation` has no `toolFilter` field. When `taskTools` is set, Schopfloor instead clones the base preset (`limits.taskAgentPreset` or the parent's composed preset) into a deterministic dynamic `agentPreset`, appends the `schopfloor-task-tool-guard` row (`dsh-schopfloor/task-tool-guard`), registers it once via `agentPresets.register`, and passes that preset to task subagents; a root-level `tools.guard` is kept as defense in depth. This requires DSH's `agentPresets` service and a resolvable base preset with a `plugins` array; if any prerequisite is missing or registration fails, the task launch fails closed before `startActivation`. Legacy DSH without `agentPresets` cannot enforce `taskTools`. Without `taskTools`, no dynamic preset or guard row is created. See [Task subagent limits](#task-subagent-limits).
+- DSH 0.2.3-alpha.4 `startActivation` has no `toolFilter` field. When `taskTools` is set, Shopfloor instead clones the base preset (`limits.taskAgentPreset` or the parent's composed preset) into a deterministic dynamic `agentPreset`, appends the `shopfloor-task-tool-guard` row (`@mraibo/dsh-shopfloor/task-tool-guard`), registers it once via `agentPresets.register`, and passes that preset to task subagents; a root-level `tools.guard` is kept as defense in depth. This requires DSH's `agentPresets` service and a resolvable base preset with a `plugins` array; if any prerequisite is missing or registration fails, the task launch fails closed before `startActivation`. Legacy DSH without `agentPresets` cannot enforce `taskTools`. Without `taskTools`, no dynamic preset or guard row is created. See [Task subagent limits](#task-subagent-limits).
 
 #### HTTP trust and SSE limit
 
 ```yaml
-- id: schopfloor
-  name: dsh-schopfloor
+- id: shopfloor
+  name: @mraibo/dsh-shopfloor
   config:
     http:
       trustedHosts:
-        - schopfloor.example:8443
+        - shopfloor.example:8443
         - 192.168.1.20
       maxConnectionsPerSession: 4
 ```
@@ -587,8 +587,8 @@ All settings belong under the plugin's `config:` block in the profile's `cordis.
 #### Advisory budget and attempt journal
 
 ```yaml
-- id: schopfloor
-  name: dsh-schopfloor
+- id: shopfloor
+  name: @mraibo/dsh-shopfloor
   config:
     budget:
       mode: advisory
@@ -610,10 +610,10 @@ The bounded task-dependency DAG (task `blockedBy`/dependencies, graph validation
 - Deferred candidate — bounded task dependencies (DAG): tasks are independent today and no `blockedBy`/dependency field or graph validation exists. If dependencies are ever added (following the ideas of `domain/dag.js` from `dsh-swarm-orchestrator`, implemented independently — no AGPL-3.0-only code or tests copied), the graph must be validated before any task starts with hard limits: maximum task and edge counts, id length and format, and rejection of duplicate ids and unknown references; cycles must be discovered iteratively and a cyclic graph rejected; and a task must not start until all of its blockers have completed.
 - Task start gates check that a task references at least one existing requirement, without duplicate IDs and without `done`/`cancelled` requirements. Tasks that declare `artifacts` also run the deterministic evidence gate on every transition to `done` and during blind acceptance; tasks without declared artifacts get no file check (`src/gates.ts` is the seam for more).
 - One manifest per project root (the nearest ancestor with `.git`, else the working directory).
-- The tab's layout and actions are described in [Open the Schopfloor tab](#7-open-the-schopfloor-tab). The model still changes statuses only through `guardian_update_requirement`; the sidebar actions use the same guarded state service, and Blind acceptance never changes requirement statuses. The Blind acceptance button requires a live agent session (`409` otherwise) and a configured runner (`503` otherwise).
+- The tab's layout and actions are described in [Open the Shopfloor tab](#7-open-the-shopfloor-tab). The model still changes statuses only through `guardian_update_requirement`; the sidebar actions use the same guarded state service, and Blind acceptance never changes requirement statuses. The Blind acceptance button requires a live agent session (`409` otherwise) and a configured runner (`503` otherwise).
 - The tab needs DSH to resolve the session's directory (or a prior `guardian_*` call in that session); otherwise it shows "No requirements yet" for that session.
 - The HTTP API (`GET /guardian/api/state`, `GET /guardian/api/events`, and the POST action routes) has no login of its own: it relies on DSH route admission (`auth: 'required'`), with the Host/Origin/Sec-Fetch-Site trust check and the per-session SSE connection limit described above. POST bodies must be JSON objects up to 1 MiB with known fields; other methods get `405`.
-- Live-checked in a headless DSH 0.2.2-rc.1 profile (see `docs/install-check.md`): `guardian_init`, `guardian_blind_accept`, the `schopfloor-auditor` preset and its guard were exercised with a real model, and the auditor's `write`, `pwsh` and `guardian_update_requirement` calls were rejected by the guard. Task subagents were started with a separate task route and the auditor with its own route, proving distinct per-role `agentOptions`. The task run hit an external provider quota after writing its file. The sidebar tab was checked live in DSH Desktop 0.2.3-alpha.4: before the rename (as Guardian) it opened from the right sidebar, showed the empty state, and updated over SSE after `guardian_init` and `guardian_update_requirement`; after the rename, `dsh-schopfloor` 0.1.0 was installed into the desktop profile and, after a DSH Desktop restart, the **Schopfloor** tab opened from the right sidebar with the empty state. The cancel dialog, end-to-end Skill invocation, SSE updates in the renamed tab, and `dsh plugin add` of the `.tgz` remain covered by unit tests and mocks only.
+- Live-checked in a headless DSH 0.2.2-rc.1 profile (see `docs/install-check.md`): `guardian_init`, `guardian_blind_accept`, the `shopfloor-auditor` preset and its guard were exercised with a real model, and the auditor's `write`, `pwsh` and `guardian_update_requirement` calls were rejected by the guard. Task subagents were started with a separate task route and the auditor with its own route, proving distinct per-role `agentOptions`. The task run hit an external provider quota after writing its file. The sidebar tab was checked live in DSH Desktop 0.2.3-alpha.4: before the rename (as Guardian) it opened from the right sidebar, showed the empty state, and updated over SSE after `guardian_init` and `guardian_update_requirement`; after the rename, `dsh-schopfloor` 0.1.0 was installed into the desktop profile and, after a DSH Desktop restart, the **Shopfloor** tab opened from the right sidebar with the empty state. The cancel dialog, end-to-end Skill invocation, SSE updates in the renamed tab, and `dsh plugin add` of the `.tgz` remain covered by unit tests and mocks only.
 
 ## Publishing
 

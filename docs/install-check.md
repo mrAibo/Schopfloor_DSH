@@ -2,7 +2,7 @@
 
 DSH 0.2.2-rc.1, Node on Windows 11. Nothing here was invented; unverified items are listed at the end.
 
-Naming note (2026-12-17): the plugin was first checked as `dsh-requirement-guardian`; the user-facing names are now `dsh-schopfloor` / **Schopfloor** / Skill `schopfloor`, the preset is `schopfloor-auditor` and the guard is `dsh-schopfloor/auditor`. Tool names `guardian_*` and `.dsh/guardian-state.json` are unchanged. The DSH Desktop check in §3 ran both before the rename (as Guardian) and after the DSH Desktop restart (as Schopfloor).
+Naming note (updated 2026-12-26): the plugin was first checked as `dsh-requirement-guardian`; versions 0.1.0–0.3.0 were named `dsh-schopfloor` / **Schopfloor** / Skill `schopfloor`. The current names are `@mraibo/dsh-shopfloor` / **Shopfloor** / Skill `shopfloor`, the preset is `shopfloor-auditor` and the guards are `@mraibo/dsh-shopfloor/auditor` and `@mraibo/dsh-shopfloor/task-tool-guard`. Tool names `guardian_*` and `.dsh/guardian-state.json` are unchanged. The checks below were run while the plugin still had the historical names.
 
 ## 1. Test profile `guardian-test`
 

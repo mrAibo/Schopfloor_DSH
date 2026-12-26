@@ -319,11 +319,11 @@ test('task tool guard applies only to active task children and is cleared when t
   assert.equal(checkTaskTool({ name: 'read', agent: taskChild }, policy, children), undefined)
   assert.match(
     checkTaskTool({ name: 'write', agent: taskChild }, policy, children) ?? '',
-    /denied for Schopfloor task subagents/,
+    /denied for Shopfloor task subagents/,
   )
   assert.match(
     checkTaskTool({ name: 'pwsh', agent: taskChild }, policy, children) ?? '',
-    /not allowed for this Schopfloor task subagent/,
+    /not allowed for this Shopfloor task subagent/,
   )
   // Parent and unknown agents are untouched.
   assert.equal(checkTaskTool({ name: 'pwsh', agent: { session: { id: 'parent' } } }, policy, children), undefined)
@@ -374,7 +374,7 @@ test('task tool policy is enforced through a cloned dynamic agent preset and reu
   const handle = await runner.run(task, 'prompt', execWithPreset('standard'))
   await handle.result
   const expectedId = taskGuardPresetId('standard', policy)
-  assert.match(expectedId, /^schopfloor-task-[0-9a-f]{16}$/)
+  assert.match(expectedId, /^shopfloor-task-[0-9a-f]{16}$/)
   assert.equal(specs.length, 1)
   assert.equal(specs[0]?.agentPreset, expectedId)
   assert.equal(mock.registrations.length, 1)
@@ -549,13 +549,13 @@ test('task tool policy fails closed before activation without a usable preset re
     await expectNoActivation(
       'register failure',
       (subagents) => createSpawnRunner(subagents, {}, undefined, { taskTools: policy }, undefined, mock.registry),
-      /failed to register dynamic task preset "schopfloor-task-[0-9a-f]{16}": mount failed/,
+      /failed to register dynamic task preset "shopfloor-task-[0-9a-f]{16}": mount failed/,
     )
     assert.equal(mock.definitions.has(taskGuardPresetId('standard', policy)), false)
   }
 })
 
-test('auditor keeps schopfloor-auditor with taskTools while task launches fail closed without agentPresets', async () => {
+test('auditor keeps shopfloor-auditor with taskTools while task launches fail closed without agentPresets', async () => {
   const specs: ActivationSpec[] = []
   const subagents: SubagentsLike = {
     async startActivation(spec) {

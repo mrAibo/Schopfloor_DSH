@@ -1,17 +1,17 @@
-// Вкладка «Schopfloor» в правой панели DSH. Классический скрипт: React берётся у хоста.
+// Вкладка «Shopfloor» в правой панели DSH. Классический скрипт: React берётся у хоста.
 window.__ModuleLoader__.load({
-  id: 'dsh-schopfloor',
+  id: '@mraibo/dsh-shopfloor',
   factory(require) {
     const React = require('react')
     const h = React.createElement
-    const TAB_ID = 'dsh-schopfloor:panel'
+    const TAB_ID = '@mraibo/dsh-shopfloor:panel'
     const STREAM_PATH = '/guardian/api/events'
     const MONO = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
 
     // The tab chip and the sidebar guide both draw this glyph beside the title.
     // icon.svg is package metadata for DSH/Market; the sidebar needs a React
     // component because it renders the title through a slot.
-    function SchopfloorIcon(props) {
+    function ShopfloorIcon(props) {
       const size = props && typeof props.size === 'number' ? props.size : 16
       return h('svg', {
         width: size, height: size, viewBox: '0 0 36 36', fill: 'none',
@@ -25,8 +25,8 @@ window.__ModuleLoader__.load({
 
     const T = {
       en: {
-        title: 'Schopfloor', desc: 'Requirements, tasks and acceptance progress',
-        quickOpen: 'Open Schopfloor', working: 'Schopfloor is working',
+        title: 'Shopfloor', desc: 'Requirements, tasks and acceptance progress',
+        quickOpen: 'Open Shopfloor', working: 'Shopfloor is working',
         progress: (n, m) => `${n} of ${m} done`, percent: (n) => `${n}%`,
         compact: 'Compact', detailed: 'Detailed', view: 'View',
         reqs: 'Requirements', tasks: 'Tasks', active: 'Active tasks', none: 'No tasks yet. The agent creates them when it starts working.',
@@ -37,9 +37,9 @@ window.__ModuleLoader__.load({
         attempts: (n) => `${n} attempt(s)`,
         connecting: 'Loading…', emptyTitle: 'No requirements yet',
         empty: 'Paste your requirements as a list, or describe them to the agent in the chat.',
-        start: 'Start Schopfloor', starting: 'Starting Schopfloor…',
-        startHint: 'Sends /schopfloor to this chat.',
-        startError: 'Could not start Schopfloor. Open a chat session and try again.',
+        start: 'Start Shopfloor', starting: 'Starting Shopfloor…',
+        startHint: 'Sends /shopfloor to this chat.',
+        startError: 'Could not start Shopfloor. Open a chat session and try again.',
         pastePlaceholder: 'Paste a numbered list of requirements (1. …, 2. …)…',
         parse: 'Create list', parsing: 'Creating…',
         parseError: 'Could not create the list.',
@@ -82,8 +82,8 @@ window.__ModuleLoader__.load({
         verdictNoneHint: 'This says nothing about your project. Check the model access or limit in DSH and run the review again.',
       },
       de: {
-        title: 'Schopfloor', desc: 'Anforderungen, Aufgaben und Stand der Abnahme',
-        quickOpen: 'Schopfloor öffnen', working: 'Schopfloor arbeitet',
+        title: 'Shopfloor', desc: 'Anforderungen, Aufgaben und Stand der Abnahme',
+        quickOpen: 'Shopfloor öffnen', working: 'Shopfloor arbeitet',
         progress: (n, m) => `${n} von ${m} erledigt`, percent: (n) => `${n} %`,
         compact: 'Kompakt', detailed: 'Ausführlich', view: 'Ansicht',
         reqs: 'Anforderungen', tasks: 'Aufgaben', active: 'Laufende Aufgaben', none: 'Noch keine Aufgaben. Der Agent legt sie an, sobald er mit der Arbeit beginnt.',
@@ -94,9 +94,9 @@ window.__ModuleLoader__.load({
         attempts: (n) => `Versuche: ${n}`,
         connecting: 'Wird geladen…', emptyTitle: 'Noch keine Anforderungen',
         empty: 'Fügen Sie Ihre Anforderungen als Liste ein oder beschreiben Sie sie dem Agenten im Chat.',
-        start: 'Schopfloor starten', starting: 'Schopfloor wird gestartet…',
-        startHint: 'Sendet /schopfloor in diesen Chat.',
-        startError: 'Schopfloor konnte nicht gestartet werden. Öffnen Sie einen Chat und versuchen Sie es erneut.',
+        start: 'Shopfloor starten', starting: 'Shopfloor wird gestartet…',
+        startHint: 'Sendet /shopfloor in diesen Chat.',
+        startError: 'Shopfloor konnte nicht gestartet werden. Öffnen Sie einen Chat und versuchen Sie es erneut.',
         pastePlaceholder: 'Nummerierte Liste der Anforderungen einfügen (1. …, 2. …)…',
         parse: 'Liste erstellen', parsing: 'Wird erstellt…',
         parseError: 'Die Liste konnte nicht erstellt werden.',
@@ -139,8 +139,8 @@ window.__ModuleLoader__.load({
         verdictNoneHint: 'Das sagt nichts über Ihr Projekt aus. Prüfen Sie in DSH den Modellzugang oder das Limit und starten Sie die Prüfung erneut.',
       },
       zh: {
-        title: 'Schopfloor', desc: '需求、任务与验收进度',
-        quickOpen: '打开 Schopfloor', working: 'Schopfloor 正在运行',
+        title: 'Shopfloor', desc: '需求、任务与验收进度',
+        quickOpen: '打开 Shopfloor', working: 'Shopfloor 正在运行',
         progress: (n, m) => `已完成 ${n}/${m}`, percent: (n) => `${n}%`,
         compact: '紧凑', detailed: '详细', view: '视图',
         reqs: '需求', tasks: '任务', active: '进行中的任务', none: '暂无任务。代理开始工作后会创建任务。',
@@ -151,9 +151,9 @@ window.__ModuleLoader__.load({
         attempts: (n) => `${n} 次尝试`,
         connecting: '加载中…', emptyTitle: '暂无需求',
         empty: '以列表形式粘贴需求，或在对话中向代理描述。',
-        start: '启动 Schopfloor', starting: '正在启动 Schopfloor…',
-        startHint: '在当前对话发送 /schopfloor。',
-        startError: '无法启动 Schopfloor，请打开对话后重试。',
+        start: '启动 Shopfloor', starting: '正在启动 Shopfloor…',
+        startHint: '在当前对话发送 /shopfloor。',
+        startError: '无法启动 Shopfloor，请打开对话后重试。',
         pastePlaceholder: '粘贴编号需求列表（1. …，2. …）…',
         parse: '创建列表', parsing: '创建中…',
         parseError: '无法创建列表。',
@@ -196,8 +196,8 @@ window.__ModuleLoader__.load({
         verdictNoneHint: '这并不代表项目有问题。请在 DSH 中检查模型访问权限或额度，然后重新验收。',
       },
       ru: {
-        title: 'Schopfloor', desc: 'Требования, задачи и ход приёмки',
-        quickOpen: 'Открыть Schopfloor', working: 'Schopfloor работает',
+        title: 'Shopfloor', desc: 'Требования, задачи и ход приёмки',
+        quickOpen: 'Открыть Shopfloor', working: 'Shopfloor работает',
         progress: (n, m) => `Готово ${n} из ${m}`, percent: (n) => `${n}%`,
         compact: 'Компактно', detailed: 'Подробно', view: 'Вид',
         reqs: 'Требования', tasks: 'Задачи', active: 'Активные задачи', none: 'Задач пока нет. Агент создаст их, когда начнёт работу.',
@@ -208,9 +208,9 @@ window.__ModuleLoader__.load({
         attempts: (n) => `попыток: ${n}`,
         connecting: 'Загрузка…', emptyTitle: 'Требований пока нет',
         empty: 'Вставьте требования списком или опишите их агенту в чате.',
-        start: 'Запустить Schopfloor', starting: 'Запуск Schopfloor…',
-        startHint: 'Отправляет /schopfloor в этот чат.',
-        startError: 'Не удалось запустить Schopfloor. Откройте чат и попробуйте снова.',
+        start: 'Запустить Shopfloor', starting: 'Запуск Shopfloor…',
+        startHint: 'Отправляет /shopfloor в этот чат.',
+        startError: 'Не удалось запустить Shopfloor. Откройте чат и попробуйте снова.',
         pastePlaceholder: 'Вставьте нумерованный список требований (1. …, 2. …)…',
         parse: 'Создать список', parsing: 'Создание…',
         parseError: 'Не удалось создать список.',
@@ -811,7 +811,7 @@ window.__ModuleLoader__.load({
           const binding = sessions && typeof sessions.binding === 'function' ? sessions.binding(sessionId) : undefined
           const live = binding && binding.session
           if (!live || typeof live.prompt !== 'function') throw new Error('Session is not ready')
-          const result = await live.prompt([{ type: 'text', text: '/schopfloor' }], 'queue')
+          const result = await live.prompt([{ type: 'text', text: '/shopfloor' }], 'queue')
           if (!result || result.ok !== true) throw new Error('Prompt rejected')
         }
         const initManifest = async (sessionId, text) => {
@@ -860,23 +860,23 @@ window.__ModuleLoader__.load({
             return Array.isArray(tabs) ? tabs : []
           } catch { return [] }
         }
-        const hasSchopfloorTab = (sessionId) => tabsInSession(sessionId).some((tab) => tab && tab.kind === 'schopfloor')
-        const openSchopfloor = (sessionId) => {
+        const hasShopfloorTab = (sessionId) => tabsInSession(sessionId).some((tab) => tab && tab.kind === 'shopfloor')
+        const openShopfloor = (sessionId) => {
           if (!sessionId) return false
           try {
             const sidebar = getSidebar()
             if (!sidebar) return false
-            const existing = tabsInSession(sessionId).find((tab) => tab && tab.kind === 'schopfloor')
+            const existing = tabsInSession(sessionId).find((tab) => tab && tab.kind === 'shopfloor')
             if (existing) {
               if (typeof sidebar.focus === 'function' && existing.id !== undefined) sidebar.focus(existing.id)
               return true
             }
             if (typeof sidebar.openTabIn === 'function') {
-              sidebar.openTabIn(sessionId, 'schopfloor')
+              sidebar.openTabIn(sessionId, 'shopfloor')
               return true
             }
             if (typeof sidebar.openTab === 'function') {
-              sidebar.openTab('schopfloor')
+              sidebar.openTab('shopfloor')
               return true
             }
             return false
@@ -891,15 +891,15 @@ window.__ModuleLoader__.load({
           let opened = false
           const tryOpen = () => {
             if (autoOpened.has(sessionId)) return
-            if (hasSchopfloorTab(sessionId)) { autoOpened.add(sessionId); return }
-            if (!opened) { openSchopfloor(sessionId); opened = true }
-            if (hasSchopfloorTab(sessionId)) { autoOpened.add(sessionId); return }
+            if (hasShopfloorTab(sessionId)) { autoOpened.add(sessionId); return }
+            if (!opened) { openShopfloor(sessionId); opened = true }
+            if (hasShopfloorTab(sessionId)) { autoOpened.add(sessionId); return }
             attempt += 1
             if (attempt < 5) setTimeout(tryOpen, 200)
           }
           tryOpen()
         }
-        const SchopfloorHeaderAction = (props) => {
+        const ShopfloorHeaderAction = (props) => {
           const sessionId = props && props.sessionId
           const [snap, setSnap] = React.useState({ root: null, state: undefined, error: false, loaded: false })
           const [, bump] = React.useReducer((n) => n + 1, 0)
@@ -916,7 +916,7 @@ window.__ModuleLoader__.load({
           const title = active ? t.working : t.quickOpen
           return h('button', {
             type: 'button', title, 'aria-label': title,
-            onClick: () => { openSchopfloor(sessionId) },
+            onClick: () => { openShopfloor(sessionId) },
             style: {
               display: 'inline-flex', alignItems: 'center', gap: 5, height: 24, padding: '2px 8px',
               font: 'inherit', fontSize: 12, whiteSpace: 'nowrap', cursor: 'pointer', borderRadius: 6,
@@ -924,7 +924,7 @@ window.__ModuleLoader__.load({
               color: 'var(--dsw-alias-label-secondary)',
             },
           },
-          h(SchopfloorIcon, { size: 14 }),
+          h(ShopfloorIcon, { size: 14 }),
           h('span', null, t.title),
           active ? h('span', {
             'aria-hidden': 'true', title,
@@ -937,15 +937,15 @@ window.__ModuleLoader__.load({
         ctx.inject(['sidebarRightTabs'], (inj) => {
           const tabs = inj.get ? inj.get('sidebarRightTabs') : ctx.sidebarRightTabs
           return tabs.register({
-            id: TAB_ID, kind: 'schopfloor', priority: 'extension',
+            id: TAB_ID, kind: 'shopfloor', priority: 'extension',
             title: () => dict(locale).title,
-            guide: [{ id: 'schopfloor', order: 100, title: () => dict(locale).title, description: () => dict(locale).desc, icon: SchopfloorIcon }],
+            guide: [{ id: 'shopfloor', order: 100, title: () => dict(locale).title, description: () => dict(locale).desc, icon: ShopfloorIcon }],
           })
         })
-        const SchopfloorTitle = () => h('span', {
+        const ShopfloorTitle = () => h('span', {
           style: { display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0 },
         },
-        h(SchopfloorIcon, { size: 16 }),
+        h(ShopfloorIcon, { size: 16 }),
         h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, dict(locale).title))
         ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register(
           { name: 'sidebar.right.pane.tab', key: TAB_ID },
@@ -956,10 +956,10 @@ window.__ModuleLoader__.load({
           })))
         ctx.slots.inject('sidebar.right.pane.tab.title', () => ctx.slots.register(
           { name: 'sidebar.right.pane.tab.title', key: TAB_ID },
-          SchopfloorTitle))
+          ShopfloorTitle))
         ctx.slots.inject('conversation.session.header.actions', () => ctx.slots.register(
-          { name: 'conversation.session.header.actions', id: 'schopfloor-quick-open' },
-          SchopfloorHeaderAction))
+          { name: 'conversation.session.header.actions', id: 'shopfloor-quick-open' },
+          ShopfloorHeaderAction))
       },
     }
   },

@@ -57,7 +57,7 @@ jobs:
             echo "::error::CATALOG_TOKEN secret is not configured; cannot open the catalog PR."
             exit 1
           fi
-          branch="schopfloor-entry-${GITHUB_RUN_ID}"
+          branch="shopfloor-entry-${GITHUB_RUN_ID}"
           git clone --depth 1 "https://x-access-token:${CATALOG_TOKEN}@github.com/${CATALOG_FORK}.git" catalog
           cd catalog
           git remote add upstream "https://github.com/${CATALOG_REPO}.git" 2>/dev/null || true

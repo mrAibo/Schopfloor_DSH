@@ -1,16 +1,16 @@
 - insert:
-    - id: schopfloor
-      name: 'dsh-schopfloor'
+    - id: shopfloor
+      name: '@mraibo/dsh-shopfloor'
       config: {}
-    - id: preset-schopfloor-auditor
+    - id: preset-shopfloor-auditor
       name: '@deepseek-ai/dsh-agent-preset'
       config:
-        id: schopfloor-auditor
-        name: Schopfloor auditor
-        description: Read-only blind acceptance reviewer for dsh-schopfloor
+        id: shopfloor-auditor
+        name: Shopfloor auditor
+        description: Read-only blind acceptance reviewer for @mraibo/dsh-shopfloor
         order: 90
         plugins:
-          - id: schopfloor-auditor-persona
+          - id: shopfloor-auditor-persona
             name: '@deepseek-ai/dsh-persona'
             config:
               prefix: |
@@ -19,7 +19,7 @@
                 If everything matches, reply exactly: "No mismatches".
               complete: true
               includeRuntimeContext: false
-          - id: schopfloor-auditor-fs
+          - id: shopfloor-auditor-fs
             name: '@deepseek-ai/dsh-tool-fs'
             config:
               read: true
@@ -27,16 +27,16 @@
               write: false
               edit: false
               applyPatch: false
-          - id: schopfloor-auditor-search
+          - id: shopfloor-auditor-search
             name: '@deepseek-ai/dsh-tool-fs-search'
             config:
               sampleOverCapGlobResults: false
-          - id: schopfloor-auditor-guard
-            name: 'dsh-schopfloor/auditor'
+          - id: shopfloor-auditor-guard
+            name: '@mraibo/dsh-shopfloor/auditor'
             config: {}
-    - id: schopfloor-skill-filesystem
+    - id: shopfloor-skill-filesystem
       name: '@deepseek-ai/dsh-skill-filesystem'
       config:
-        providerName: dsh-schopfloor
+        providerName: @mraibo/dsh-shopfloor
         includeDefaultRoots: true
-        bundledSkillDir: !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('dsh-schopfloor/package.json')), 'skills')
+        bundledSkillDir: !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@mraibo/dsh-shopfloor/package.json')), 'skills')

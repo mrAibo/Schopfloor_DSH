@@ -20,7 +20,7 @@ function deferred(): { promise: Promise<void>; resolve: () => void } {
 }
 
 async function setup(t: TestContext): Promise<string> {
-  const root = await mkdtemp(join(tmpdir(), 'schopfloor-lock-'))
+  const root = await mkdtemp(join(tmpdir(), 'shopfloor-lock-'))
   t.after(async () => { await rm(root, { recursive: true, force: true }) })
   return root
 }

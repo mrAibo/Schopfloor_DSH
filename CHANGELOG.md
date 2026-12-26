@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.0 — Shopfloor rename
+
+- Renamed the product, npm package and identifiers to **Shopfloor**: npm package `@mraibo/dsh-shopfloor`, sidebar tab **Shopfloor**, Skill `shopfloor`, auditor preset `shopfloor-auditor`, guard exports `@mraibo/dsh-shopfloor/auditor` and `@mraibo/dsh-shopfloor/task-tool-guard`, the client id `@mraibo/dsh-shopfloor`, and the chat command `/shopfloor`. The `guardian_*` tool names, `.dsh/guardian-state.json`, the `requirementGuardian` service and the GitHub repository `mrAibo/Schopfloor_DSH` keep their names. The old npm package `dsh-schopfloor` remains at 0.3.0 and is no longer updated.
+
 ## 0.3.0 — 2026-12-24
 
 - **Requires DSH >= 0.2.3** (was 0.2.2-rc.1). DSH 0.2.2 and the 0.2.3 alphas can no longer install new versions; use `dsh-schopfloor@0.2.0` there.

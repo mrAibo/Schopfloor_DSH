@@ -192,7 +192,7 @@ function unreadableLockError(path: string): GuardianError {
   return new GuardianError(
     'STATE_LOCK_UNREADABLE',
     `State lock ${path} is not valid JSON or lacks the required token/fence fields (legacy or damaged lock). ` +
-    'It was NOT removed or taken over. Manual recovery: verify no Schopfloor writer is active (the owner pid, if present, is in the file), ' +
+    'It was NOT removed or taken over. Manual recovery: verify no Shopfloor writer is active (the owner pid, if present, is in the file), ' +
     'then delete the lock file yourself and retry.',
   )
 }
@@ -222,7 +222,7 @@ async function readFenceCounter(path: string, fs: LockFileSystem): Promise<numbe
     throw new GuardianError(
       'STATE_LOCK_UNREADABLE',
       `State lock fence counter ${counterPath} is unreadable. It was NOT removed. ` +
-      'Manual recovery: verify no Schopfloor writer is active, then delete the fence counter file and retry.',
+      'Manual recovery: verify no Shopfloor writer is active, then delete the fence counter file and retry.',
     )
   }
   return value
@@ -537,7 +537,7 @@ export async function releaseProjectLock(root: string, token: string, options: R
     throw new GuardianError(
       'STATE_LOCK_TOKEN_MISMATCH',
       `Refusing to remove lock ${path}: its contents are unreadable or legacy, so the owner token cannot be verified. ` +
-      'Manual recovery: verify no Schopfloor writer is active, delete the lock file yourself and retry.',
+      'Manual recovery: verify no Shopfloor writer is active, delete the lock file yourself and retry.',
     )
   }
   if (record.token !== token) {

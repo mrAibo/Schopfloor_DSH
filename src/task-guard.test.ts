@@ -35,26 +35,26 @@ test('task preset guard denies tools outside allow and inside deny, for any agen
   assert.match(allowDeny.effectLabel ?? '', /task preset tool guard/)
   assert.equal(allowDeny.guard({ name: 'read' }), undefined)
   assert.equal(allowDeny.guard({ name: 'grep', agent: { session: { id: 'child' } } }), undefined)
-  assert.match(allowDeny.guard({ name: 'write' }) ?? '', /not allowed for this Schopfloor task subagent/)
-  assert.match(allowDeny.guard({ name: 'pwsh' }) ?? '', /not allowed for this Schopfloor task subagent/)
-  assert.match(allowDeny.guard({ name: 'guardian_add_task' }) ?? '', /not allowed for this Schopfloor task subagent/)
+  assert.match(allowDeny.guard({ name: 'write' }) ?? '', /not allowed for this Shopfloor task subagent/)
+  assert.match(allowDeny.guard({ name: 'pwsh' }) ?? '', /not allowed for this Shopfloor task subagent/)
+  assert.match(allowDeny.guard({ name: 'guardian_add_task' }) ?? '', /not allowed for this Shopfloor task subagent/)
 
   // A tool listed in both allow and deny is denied.
   const overlap = captureGuard({ allow: ['read', 'pwsh'], deny: ['pwsh'] })
   assert.equal(overlap.guard({ name: 'read' }), undefined)
-  assert.match(overlap.guard({ name: 'pwsh' }) ?? '', /denied for Schopfloor task subagents/)
+  assert.match(overlap.guard({ name: 'pwsh' }) ?? '', /denied for Shopfloor task subagents/)
 
   // deny alone leaves every other tool available.
   const denyOnly = captureGuard({ deny: ['write', 'edit'] })
   assert.equal(denyOnly.guard({ name: 'read' }), undefined)
-  assert.match(denyOnly.guard({ name: 'write' }) ?? '', /denied for Schopfloor task subagents/)
-  assert.match(denyOnly.guard({ name: 'edit' }) ?? '', /denied for Schopfloor task subagents/)
+  assert.match(denyOnly.guard({ name: 'write' }) ?? '', /denied for Shopfloor task subagents/)
+  assert.match(denyOnly.guard({ name: 'edit' }) ?? '', /denied for Shopfloor task subagents/)
 
   // An empty policy permits everything; an empty allow list permits nothing.
   const empty = captureGuard({})
   assert.equal(empty.guard({ name: 'anything' }), undefined)
   const none = captureGuard({ allow: [] })
-  assert.match(none.guard({ name: 'read' }) ?? '', /not allowed for this Schopfloor task subagent/)
+  assert.match(none.guard({ name: 'read' }) ?? '', /not allowed for this Shopfloor task subagent/)
 
   assert.equal(checkTaskPresetTool({ name: 'read' }, { allow: ['read'] }), undefined)
   assert.match(checkTaskPresetTool({ name: 'write' }, { deny: ['write'] }) ?? '', /denied/)
@@ -86,7 +86,7 @@ test('task preset guard registers without effect when no effect helper is presen
     },
   }, { deny: ['pwsh'] })
   assert.ok(registered)
-  assert.match(registered({ name: 'pwsh' }) ?? '', /denied for Schopfloor task subagents/)
+  assert.match(registered({ name: 'pwsh' }) ?? '', /denied for Shopfloor task subagents/)
   assert.equal(registered({ name: 'read' }), undefined)
 })
 

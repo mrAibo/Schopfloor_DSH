@@ -743,7 +743,7 @@ export function registerHttp(ctx: PluginCtx, guardian: RequirementGuardian, opti
       auth: 'required',
       handler: createStateHandler(guardian, resolver, options),
     }),
-    'dsh-schopfloor: /guardian/api/state',
+    '@mraibo/dsh-shopfloor: /guardian/api/state',
   )
   ctx.effect(
     () => ctx.webServer.register({
@@ -752,7 +752,7 @@ export function registerHttp(ctx: PluginCtx, guardian: RequirementGuardian, opti
       auth: 'required',
       handler: createEventsHandler(guardian, resolver, options),
     }),
-    'dsh-schopfloor: /guardian/api/events',
+    '@mraibo/dsh-shopfloor: /guardian/api/events',
   )
   ctx.effect(
     () => ctx.webServer.register({
@@ -761,7 +761,7 @@ export function registerHttp(ctx: PluginCtx, guardian: RequirementGuardian, opti
       auth: 'required',
       handler: createInitHandler(guardian, resolver, options),
     }),
-    'dsh-schopfloor: /guardian/api/init',
+    '@mraibo/dsh-shopfloor: /guardian/api/init',
   )
   ctx.effect(
     () => ctx.webServer.register({
@@ -770,7 +770,7 @@ export function registerHttp(ctx: PluginCtx, guardian: RequirementGuardian, opti
       auth: 'required',
       handler: createAddRequirementHandler(guardian, resolver, options),
     }),
-    'dsh-schopfloor: /guardian/api/requirement',
+    '@mraibo/dsh-shopfloor: /guardian/api/requirement',
   )
   ctx.effect(
     () => ctx.webServer.register({
@@ -779,7 +779,7 @@ export function registerHttp(ctx: PluginCtx, guardian: RequirementGuardian, opti
       auth: 'required',
       handler: createConfirmDoneHandler(guardian, resolver, options),
     }),
-    'dsh-schopfloor: /guardian/api/requirement-done',
+    '@mraibo/dsh-shopfloor: /guardian/api/requirement-done',
   )
   ctx.effect(
     () => ctx.webServer.register({
@@ -788,7 +788,7 @@ export function registerHttp(ctx: PluginCtx, guardian: RequirementGuardian, opti
       auth: 'required',
       handler: createCancelRequirementHandler(guardian, resolver, options),
     }),
-    'dsh-schopfloor: /guardian/api/requirement-cancel',
+    '@mraibo/dsh-shopfloor: /guardian/api/requirement-cancel',
   )
   ctx.effect(
     () => ctx.webServer.register({
@@ -797,7 +797,7 @@ export function registerHttp(ctx: PluginCtx, guardian: RequirementGuardian, opti
       auth: 'required',
       handler: createBlindAcceptHandler(guardian, options.runner, liveAgent, resolver, options),
     }),
-    'dsh-schopfloor: /guardian/api/blind-accept',
+    '@mraibo/dsh-shopfloor: /guardian/api/blind-accept',
   )
   ctx.effect(
     () => ctx.webServer.register({
@@ -806,6 +806,6 @@ export function registerHttp(ctx: PluginCtx, guardian: RequirementGuardian, opti
       auth: 'required',
       handler: createStopAcceptHandler(guardian, resolver, options),
     }),
-    'dsh-schopfloor: /guardian/api/blind-accept-stop',
+    '@mraibo/dsh-shopfloor: /guardian/api/blind-accept-stop',
   )
 }

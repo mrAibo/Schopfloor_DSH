@@ -211,7 +211,7 @@ export function registerTools(
   maxConcurrentTasks?: number,
 ): void {
   const rootOf = (exec: ToolExec): string => {
-    if (!exec.agent) throw new GuardianError('INVALID_ARGUMENT', 'Schopfloor tools need a calling agent.')
+    if (!exec.agent) throw new GuardianError('INVALID_ARGUMENT', 'Shopfloor tools need a calling agent.')
     const root = findProjectRoot(ctx.workingDirectory.get(exec.agent.session))
     guardian.rememberSession(exec.agent.session.id, root)
     return root
@@ -395,7 +395,7 @@ export function registerTools(
           ctx.get('userQuestions') as UserQuestionsLike | undefined, exec,
         )).message
       }),
-    tool('guardian_blind_accept', 'Start a blind acceptance review: before and independently of the reviewer, a deterministic evidence gate checks all declared artifacts on disk and the result is included in the reviewer prompt and stored in acceptance evidence. A fresh subagent in the read-only schopfloor-auditor preset gets the original requirements text, the project path, declared artifacts and acceptance criteria, and reports mismatches. If the deterministic check fails, the stored report explicitly shows the failure even if the reviewer answers "No mismatches". Its rights are limited to read, glob and grep inside the project (no .dsh/, no edits, no guardian_* tools). Waits for the report; it changes no statuses.', {}, [],
+    tool('guardian_blind_accept', 'Start a blind acceptance review: before and independently of the reviewer, a deterministic evidence gate checks all declared artifacts on disk and the result is included in the reviewer prompt and stored in acceptance evidence. A fresh subagent in the read-only shopfloor-auditor preset gets the original requirements text, the project path, declared artifacts and acceptance criteria, and reports mismatches. If the deterministic check fails, the stored report explicitly shows the failure even if the reviewer answers "No mismatches". Its rights are limited to read, glob and grep inside the project (no .dsh/, no edits, no guardian_* tools). Waits for the report; it changes no statuses.', {}, [],
       async (_a, exec, root) => {
         const r = await runBlindAcceptance(guardian, runner, root, exec)
         return r ? `Blind acceptance report:\n${r.report}` : 'No manifest yet. Call guardian_init first.'
@@ -409,5 +409,5 @@ export function registerTools(
         return formatStatus(r.state) + alive + lost
       }),
   ]
-  for (const def of defs) ctx.effect(() => ctx.tools.register(def), `dsh-schopfloor: ${def.name}`)
+  for (const def of defs) ctx.effect(() => ctx.tools.register(def), `@mraibo/dsh-shopfloor: ${def.name}`)
 }

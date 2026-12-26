@@ -1,7 +1,7 @@
 {
-  "name": "dsh-schopfloor",
-  "version": "0.3.0",
-  "description": "Schopfloor: a DeepSeek Harness plugin with a numbered requirements manifest, isolated subagent tasks, blind acceptance and a compact sidebar widget.",
+  "name": "@mraibo/dsh-shopfloor",
+  "version": "0.4.0",
+  "description": "Shopfloor: a DeepSeek Harness plugin with a numbered requirements manifest, isolated subagent tasks, blind acceptance and a compact sidebar widget.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/mrAibo/Schopfloor_DSH.git"
@@ -10,7 +10,7 @@
   "bugs": "https://github.com/mrAibo/Schopfloor_DSH/issues",
   "license": "MIT",
   "author": "Aleksej Voronin",
-  "keywords": ["dsh-plugin", "deepseek-harness", "schopfloor", "requirements", "subagents", "acceptance"],
+  "keywords": ["dsh-plugin", "deepseek-harness", "shopfloor", "requirements", "subagents", "acceptance"],
   "type": "module",
   "main": "lib/index.js",
   "exports": {

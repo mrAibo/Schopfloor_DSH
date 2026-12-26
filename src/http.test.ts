@@ -458,18 +458,18 @@ test('registerHttp applies the trust check inside both exact route handlers and 
     workingDirectory: { get: () => { throw new Error('no live agent expected') } },
     get: () => undefined,
   } as unknown as PluginCtx
-  registerHttp(ctx, guardian, { trustedHosts: ['schopfloor.test:8443'] })
+  registerHttp(ctx, guardian, { trustedHosts: ['shopfloor.test:8443'] })
   const state = routes['/guardian/api/state']!
   const events = routes['/guardian/api/events']!
 
   const rejectedState = await call(state, '/guardian/api/state', 'GET', { host: 'evil.test' })
   assert.equal(rejectedState.status, 403)
   const allowedState = await call(state, '/guardian/api/state', 'GET', {
-    host: 'schopfloor.test:8443', origin: 'http://schopfloor.test:8443',
+    host: 'shopfloor.test:8443', origin: 'http://shopfloor.test:8443',
   })
   assert.equal(allowedState.status, 200)
   assert.equal(allowedState.body.value.state.requirements[0].text, 'Route')
-  const wrongPort = await call(state, '/guardian/api/state', 'GET', { host: 'schopfloor.test:9443' })
+  const wrongPort = await call(state, '/guardian/api/state', 'GET', { host: 'shopfloor.test:9443' })
   assert.equal(wrongPort.status, 403)
 
   const rejected = eventStream('/guardian/api/events', 'GET', { host: 'evil.test' })
@@ -478,7 +478,7 @@ test('registerHttp applies the trust check inside both exact route handlers and 
   assert.equal(rejected.res.headers['content-type'], 'application/json; charset=utf-8')
   assert.equal(rejected.res.chunks.some((chunk) => chunk.startsWith(':') || chunk.startsWith('data:')), false)
 
-  const allowed = eventStream('/guardian/api/events', 'GET', { host: 'schopfloor.test:8443' })
+  const allowed = eventStream('/guardian/api/events', 'GET', { host: 'shopfloor.test:8443' })
   events(allowed.req as unknown as HttpReq, allowed.res as unknown as HttpRes)
   assert.equal(allowed.res.statusCode, 200)
   await tick()

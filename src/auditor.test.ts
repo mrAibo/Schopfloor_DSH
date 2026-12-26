@@ -93,7 +93,7 @@ test('auditor plugin registers the guard for the agent working directory', async
   assert.match(guard(exec('write', { file_path: 'x' })) ?? '', /read-only/)
 })
 
-test('guard allows other agents and restricts only the schopfloor-auditor preset', async () => {
+test('guard allows other agents and restricts only the shopfloor-auditor preset', async () => {
   const root = await makeProject()
   let registered: ((exec: AuditToolExec) => string | undefined) | undefined
   const ctx: AuditorGuardCtx = {
@@ -129,7 +129,7 @@ test('guard allows other agents and restricts only the schopfloor-auditor preset
   assert.equal(guard({ name: 'write', arguments: {} }), undefined)
 })
 
-test('blind acceptance requests the schopfloor-auditor preset and task runs do not', async () => {
+test('blind acceptance requests the shopfloor-auditor preset and task runs do not', async () => {
   const specs: Array<{ agentPreset?: string; cwd?: string; prompt?: unknown }> = []
   const subagents: SubagentsLike = {
     async startActivation(spec) {
@@ -187,7 +187,7 @@ test('legacy subagent services receive the nested 0.2.2 activation request', asy
   assert.equal((legacySpec as { prompt?: unknown } | undefined)?.prompt, undefined)
 })
 
-test('auditor keeps the schopfloor-auditor preset when taskTools are configured', async () => {
+test('auditor keeps the shopfloor-auditor preset when taskTools are configured', async () => {
   const specs: Array<{ agentPreset?: string }> = []
   const subagents: SubagentsLike = {
     async startActivation(spec) {
@@ -202,13 +202,13 @@ test('auditor keeps the schopfloor-auditor preset when taskTools are configured'
   assert.equal(specs[0]?.agentPreset, AUDITOR_PRESET)
 })
 
-test('package and patch declare the restricted schopfloor-auditor preset and guard export', async () => {
+test('package and patch declare the restricted shopfloor-auditor preset and guard export', async () => {
   const patch = await readFile(new URL('../cordis.patch.yml', import.meta.url), 'utf8')
   const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')) as { name: string; exports: Record<string, string> }
-  assert.equal(pkg.name, 'dsh-schopfloor')
-  assert.match(patch, /id:\s+preset-schopfloor-auditor[\s\S]*?name:\s+'@deepseek-ai\/dsh-agent-preset'/)
-  assert.match(patch, /id:\s+schopfloor-auditor\s*\n/)
-  assert.match(patch, /name:\s+'dsh-schopfloor\/auditor'/)
+  assert.equal(pkg.name, '@mraibo/dsh-shopfloor')
+  assert.match(patch, /id:\s+preset-shopfloor-auditor[\s\S]*?name:\s+'@deepseek-ai\/dsh-agent-preset'/)
+  assert.match(patch, /id:\s+shopfloor-auditor\s*\n/)
+  assert.ok(patch.includes("name: '@mraibo/dsh-shopfloor/auditor'"))
   assert.match(patch, /read:\s+true/)
   assert.match(patch, /readImage:\s+false/)
   assert.match(patch, /write:\s+false/)

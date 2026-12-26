@@ -5,7 +5,7 @@ import { checkTaskTool, createActiveTaskChildren, createSpawnRunner } from './or
 import { RequirementGuardian } from './service.js'
 import { registerTools } from './tools.js'
 
-export const name = 'dsh-schopfloor'
+export const name = '@mraibo/dsh-shopfloor'
 // userQuestions — не в списке: берётся через ctx.get при отмене, без него плагин работает, а отмена отклоняется.
 export const inject = ['tools', 'subagents', 'workingDirectory', 'webServer']
 
@@ -19,12 +19,12 @@ export function apply(ctx: PluginCtx, config?: unknown): void {
   if (taskTools) {
     if (typeof ctx.tools.guard !== 'function') {
       throw new Error(
-        'dsh-schopfloor: limits.taskTools requires DSH tools.guard support; refusing to activate without tool-policy enforcement.',
+        '@mraibo/dsh-shopfloor: limits.taskTools requires DSH tools.guard support; refusing to activate without tool-policy enforcement.',
       )
     }
     ctx.effect(
       () => ctx.tools.guard!((exec) => checkTaskTool(exec, taskTools, activeTaskChildren)),
-      'dsh-schopfloor: task tool policy guard',
+      '@mraibo/dsh-shopfloor: task tool policy guard',
     )
   }
   // DSH 0.2.3+ registers the `agentPresets` service; when it is missing a task

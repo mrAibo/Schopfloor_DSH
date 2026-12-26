@@ -303,18 +303,18 @@ export function checkTaskTool(
   const childId = exec.agent?.session?.id
   if (!children.has(childId)) return undefined
   if (policy.allow !== undefined && !policy.allow.includes(exec.name)) {
-    return `tool "${exec.name}" is not allowed for this Schopfloor task subagent.`
+    return `tool "${exec.name}" is not allowed for this Shopfloor task subagent.`
   }
   if (policy.deny !== undefined && policy.deny.includes(exec.name)) {
-    return `tool "${exec.name}" is denied for Schopfloor task subagents.`
+    return `tool "${exec.name}" is denied for Shopfloor task subagents.`
   }
   return undefined
 }
 
 /** Id of the guard row injected into every dynamic task preset. */
-export const TASK_GUARD_PLUGIN_ID = 'schopfloor-task-tool-guard'
+export const TASK_GUARD_PLUGIN_ID = 'shopfloor-task-tool-guard'
 /** Package export name of the task guard plugin row. */
-export const TASK_GUARD_PLUGIN_NAME = 'dsh-schopfloor/task-tool-guard'
+export const TASK_GUARD_PLUGIN_NAME = '@mraibo/dsh-shopfloor/task-tool-guard'
 
 function canonicalTaskToolPolicy(policy: TaskToolPolicy): string {
   const normalize = (tools: string[] | undefined): string[] | null =>
@@ -331,7 +331,7 @@ export function taskGuardPresetId(basePresetId: string, policy: TaskToolPolicy):
     .update(`${basePresetId}\n${canonicalTaskToolPolicy(policy)}`)
     .digest('hex')
     .slice(0, 16)
-  return `schopfloor-task-${digest}`
+  return `shopfloor-task-${digest}`
 }
 
 function isTaskGuardRow(plugin: unknown): boolean {
@@ -365,7 +365,7 @@ async function resolveTaskPreset(
   if (!policy) return undefined
   if (!agentPresets) {
     throw new Error(
-      'dsh-schopfloor: limits.taskTools requires the DSH agentPresets service; refusing to launch a task subagent without an enforced tool policy.',
+      '@mraibo/dsh-shopfloor: limits.taskTools requires the DSH agentPresets service; refusing to launch a task subagent without an enforced tool policy.',
     )
   }
   let basePresetId: string | undefined = limits.taskAgentPreset
@@ -374,21 +374,21 @@ async function resolveTaskPreset(
       basePresetId = agentPresets.composedPreset(exec.agent?.ctx)
     } catch (error) {
       throw new Error(
-        `dsh-schopfloor: limits.taskTools could not resolve the parent agent preset: ${errorMessage(error)}; refusing to launch a task subagent.`,
+        `@mraibo/dsh-shopfloor: limits.taskTools could not resolve the parent agent preset: ${errorMessage(error)}; refusing to launch a task subagent.`,
         { cause: error },
       )
     }
   }
   if (typeof basePresetId !== 'string' || basePresetId.trim() === '') {
     throw new Error(
-      'dsh-schopfloor: limits.taskTools requires limits.taskAgentPreset or a parent agent bound to a composed agent preset; refusing to launch a task subagent without a base preset.',
+      '@mraibo/dsh-shopfloor: limits.taskTools requires limits.taskAgentPreset or a parent agent bound to a composed agent preset; refusing to launch a task subagent without a base preset.',
     )
   }
   const definitions = agentPresets.definitions
   const baseDefinition = definitions?.get(basePresetId)?.config
   if (!baseDefinition || !Array.isArray(baseDefinition.plugins)) {
     throw new Error(
-      `dsh-schopfloor: limits.taskTools could not read the plugins of base agent preset "${basePresetId}"; refusing to launch a task subagent without an enforced tool policy.`,
+      `@mraibo/dsh-shopfloor: limits.taskTools could not read the plugins of base agent preset "${basePresetId}"; refusing to launch a task subagent without an enforced tool policy.`,
     )
   }
   const id = taskGuardPresetId(basePresetId, policy)
@@ -397,7 +397,7 @@ async function resolveTaskPreset(
   if (pending) return pending
   if (typeof agentPresets.register !== 'function') {
     throw new Error(
-      `dsh-schopfloor: limits.taskTools requires agentPresets.register to create dynamic task preset "${id}"; refusing to launch a task subagent without an enforced tool policy.`,
+      `@mraibo/dsh-shopfloor: limits.taskTools requires agentPresets.register to create dynamic task preset "${id}"; refusing to launch a task subagent without an enforced tool policy.`,
     )
   }
   const plugins = [...baseDefinition.plugins.filter((plugin) => !isTaskGuardRow(plugin)), taskGuardRow(policy)]
@@ -418,7 +418,7 @@ async function resolveTaskPreset(
   } catch (error) {
     registered.delete(id)
     throw new Error(
-      `dsh-schopfloor: failed to register dynamic task preset "${id}": ${errorMessage(error)}; refusing to launch a task subagent without an enforced tool policy.`,
+      `@mraibo/dsh-shopfloor: failed to register dynamic task preset "${id}": ${errorMessage(error)}; refusing to launch a task subagent without an enforced tool policy.`,
       { cause: error },
     )
   }
@@ -597,7 +597,7 @@ export function createSpawnRunner(
         : `after ${attempts.map((attempt) => `${attempt.slot} (${attempt.classification})`).join(', ')}`
       if (route) {
         log?.(
-          `dsh-schopfloor: ${role} subagent model: ${formatRoute(route)}`
+          `@mraibo/dsh-shopfloor: ${role} subagent model: ${formatRoute(route)}`
           + (fallbackReason ? ` (fallback: ${fallbackReason})` : ''),
         )
       }
@@ -639,7 +639,7 @@ export function createSpawnRunner(
         }))
         const retry = isRetryableSubagentError(classification) && index + 1 < candidates.length
         log?.(
-          `dsh-schopfloor: ${role} subagent activation failed: ${formatRoute(route)} classification=${classification}; `
+          `@mraibo/dsh-shopfloor: ${role} subagent activation failed: ${formatRoute(route)} classification=${classification}; `
           + (retry ? 'trying next candidate' : 'not retrying'),
         )
         if (!retry) {
@@ -670,7 +670,7 @@ export function createSpawnRunner(
           candidateRecord.classification = classification
           const error = redactSecrets(r.diagnostic ?? `stopped: ${r.stopReason}`)
           log?.(
-            `dsh-schopfloor: ${role} subagent runtime failure: ${formatRoute(route)} classification=${classification}; not retrying`,
+            `@mraibo/dsh-shopfloor: ${role} subagent runtime failure: ${formatRoute(route)} classification=${classification}; not retrying`,
           )
           return { ok: false, text, error, ...routeFields, ...fallbackFields, classification, attempts: snapshot() }
         },
@@ -678,7 +678,7 @@ export function createSpawnRunner(
           const classification = classifySubagentError(error)
           candidateRecord.classification = classification
           log?.(
-            `dsh-schopfloor: ${role} subagent runtime failure: ${formatRoute(route)} classification=${classification}; not retrying`,
+            `@mraibo/dsh-shopfloor: ${role} subagent runtime failure: ${formatRoute(route)} classification=${classification}; not retrying`,
           )
           return {
             ok: false, text: '', error: errorMessage(error),
@@ -712,7 +712,7 @@ function disposeOnAbort(
   act: SubagentActivationLike, settled: Promise<unknown>, signal: AbortSignal, log?: (message: string) => void,
 ): void {
   const dispose = (): void => {
-    act.dispose?.().catch((error) => log?.(`dsh-schopfloor: could not stop the auditor subagent: ${errorMessage(error)}`))
+    act.dispose?.().catch((error) => log?.(`@mraibo/dsh-shopfloor: could not stop the auditor subagent: ${errorMessage(error)}`))
   }
   if (signal.aborted) return dispose()
   signal.addEventListener('abort', dispose, { once: true })
